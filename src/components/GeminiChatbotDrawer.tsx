@@ -401,48 +401,7 @@ export const GeminiChatbotDrawer: React.FC<GeminiChatbotDrawerProps> = ({
         console.warn('Backend /api/gemini/chat endpoint slow or unreachable, trying client fallback...', fetchErr);
       }
 
-      // 2. Second attempt: Client-side Gemini if VITE_GEMINI_API_KEY exists
-      if (!botReply) {
-        const clientApiKey =
-          (import.meta as any).env?.VITE_GEMINI_API_KEY ||
-          (typeof window !== 'undefined' ? localStorage.getItem('krishi_custom_gemini_key') : null);
-
-        if (clientApiKey) {
-          try {
-            const { GoogleGenAI } = await import('@google/genai');
-            const ai = new GoogleGenAI({ apiKey: clientApiKey });
-            const candidateModels = ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-1.5-flash'];
-            for (const modelCandidate of candidateModels) {
-              try {
-                const resp = await ai.models.generateContent({
-                  model: modelCandidate,
-                  contents: [
-                    ...historyPayload.map((h) => ({
-                      role: h.role === 'user' ? 'user' : 'model',
-                      parts: [{ text: h.text }],
-                    })),
-                    { role: 'user', parts: [{ text: query }] },
-                  ],
-                  config: {
-                    systemInstruction: `You are "Krishi Guide AI Agronomist" (কৃষি গাইড এআই কৃষিবিদ), an expert agricultural consultant for smallholder farmers in Bangladesh. Language: ${chatLanguage === 'bn' ? 'Bengali (বাংলা)' : 'English'}. When greeting in Bengali, use "হ্যালো", never "নমস্কার". Provide concrete fertilizer doses, pest management, and practical farming advice concisely.`,
-                    temperature: 0.7,
-                  },
-                });
-                if (resp && resp.text) {
-                  botReply = resp.text;
-                  break;
-                }
-              } catch {
-                // Try next candidate
-              }
-            }
-          } catch (clientGeminiErr) {
-            console.warn('Client-side Gemini failed:', clientGeminiErr);
-          }
-        }
-      }
-
-      // 3. Third attempt: Domain-specific Bangladeshi agronomy knowledge engine
+      // 2. Domain-specific Bangladeshi agronomy knowledge engine fallback
       // Answers exact fertilizer doses, pest controls, diseases, seeds, AWD water schedules
       if (!botReply) {
         const farmerCrop =

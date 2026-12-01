@@ -46,9 +46,11 @@ const KNOWN_SOURCES: Record<string, string[]> = {
     '/images/crop_rice.jpg',
   ],
   weather: [
+    '/icons/weather/partly-cloudy.svg',
     '/icons/rain.svg',
   ],
   nasa: [
+    '/icons/weather/partly-cloudy.svg',
     '/icons/rain.svg',
   ],
 };

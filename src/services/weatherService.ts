@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import { resolveDistrictAndCoord, DistrictCoord } from './modisService';
+import { resolveDistrictAndCoord, findNearestDistrict, isWithinBangladesh, DistrictCoord } from './modisService';
 
 export interface DailyForecastItem {
   date: string; // YYYY-MM-DD (Asia/Dhaka)
@@ -58,8 +58,15 @@ const DHAKA_OFFSET_MS = 6 * 60 * 60 * 1000;
 const WEATHER_CACHE_TTL_MS = 15 * 60 * 1000; // 15 minutes
 const weatherCache = new Map<string, { expiresAt: number; payload: LiveWeatherResult }>();
 
-function getDhakaParts(utcMs: number) {
-  const d = new Date(utcMs + DHAKA_OFFSET_MS);
+function getOffsetMsForCoord(coord: DistrictCoord): number {
+  if (isWithinBangladesh(coord.lat, coord.lon)) {
+    return DHAKA_OFFSET_MS;
+  }
+  return Math.round(coord.lon / 15) * 60 * 60 * 1000;
+}
+
+function getLocalParts(utcMs: number, offsetMs: number = DHAKA_OFFSET_MS) {
+  const d = new Date(utcMs + offsetMs);
   const year = d.getUTCFullYear();
   const month = String(d.getUTCMonth() + 1).padStart(2, '0');
   const day = String(d.getUTCDate()).padStart(2, '0');
@@ -70,10 +77,16 @@ function getDhakaParts(utcMs: number) {
   };
 }
 
+function isLocalNightNow(offsetMs: number = DHAKA_OFFSET_MS): boolean {
+  const hour = getLocalParts(Date.now(), offsetMs).hour;
+  return hour >= 18 || hour < 6;
+}
+
 function classifyMetSymbol(
   symbolCode: string = '',
   cloudPct: number = 25,
-  precipMm: number = 0
+  precipMm: number = 0,
+  isNight: boolean = false
 ): {
   conditionEn: string;
   conditionBn: string;
@@ -81,12 +94,13 @@ function classifyMetSymbol(
   rainChance: number;
 } {
   const s = symbolCode.toLowerCase();
+  const night = isNight || s.includes('night');
 
   if (s.includes('thunder') || s.includes('heavyrain')) {
     return {
       conditionEn: 'Heavy Rain / Storm',
       conditionBn: 'ভারী বৃষ্টি ও ঝড়ো হাওয়া',
-      iconSrc: '/images/weather/rain.jpg',
+      iconSrc: '/icons/weather/thunderstorm.svg',
       rainChance: 85,
     };
   }
@@ -95,7 +109,7 @@ function classifyMetSymbol(
     return {
       conditionEn: isLight ? 'Light Rain' : 'Rain Showers',
       conditionBn: isLight ? 'হালকা বৃষ্টি' : 'বৃষ্টিপাত',
-      iconSrc: '/images/weather/rain.jpg',
+      iconSrc: '/icons/weather/rain.svg',
       rainChance: isLight ? 55 : 75,
     };
   }
@@ -103,7 +117,7 @@ function classifyMetSymbol(
     return {
       conditionEn: 'Misty / Foggy',
       conditionBn: 'কুয়াশাচ্ছন্ন',
-      iconSrc: '/images/weather/partly_cloudy.jpg',
+      iconSrc: '/icons/weather/fog.svg',
       rainChance: 15,
     };
   }
@@ -111,7 +125,7 @@ function classifyMetSymbol(
     return {
       conditionEn: 'Cloudy Sky',
       conditionBn: 'মেঘলা আকাশ',
-      iconSrc: '/images/weather/partly_cloudy.jpg',
+      iconSrc: '/icons/weather/cloudy.svg',
       rainChance: 25,
     };
   }
@@ -119,29 +133,30 @@ function classifyMetSymbol(
     return {
       conditionEn: 'Partly Cloudy',
       conditionBn: 'আংশিক মেঘলা',
-      iconSrc: '/images/weather/partly_cloudy.jpg',
+      iconSrc: night ? '/icons/weather/partly-cloudy-night.svg' : '/icons/weather/partly-cloudy.svg',
       rainChance: Math.min(25, Math.max(10, Math.round(cloudPct * 0.25))),
     };
   }
   if (s.includes('fair') || cloudPct >= 12) {
     return {
-      conditionEn: 'Mostly Clear',
-      conditionBn: 'প্রায় পরিষ্কার আকাশ',
-      iconSrc: '/images/weather/sunny.jpg?v=2',
+      conditionEn: night ? 'Clear Night Sky' : 'Mostly Clear',
+      conditionBn: night ? 'পরিষ্কার রাতের আকাশ' : 'প্রায় পরিষ্কার আকাশ',
+      iconSrc: night ? '/icons/weather/clear-night.svg' : '/icons/weather/sunny.svg',
       rainChance: 5,
     };
   }
   return {
-    conditionEn: 'Clear Sky',
-    conditionBn: 'পরিষ্কার আকাশ',
-    iconSrc: '/images/weather/sunny.jpg?v=2',
+    conditionEn: night ? 'Clear Night Sky' : 'Clear Sky',
+    conditionBn: night ? 'পরিষ্কার রাতের আকাশ' : 'পরিষ্কার রৌদ্রোজ্জ্বল',
+    iconSrc: night ? '/icons/weather/clear-night.svg' : '/icons/weather/sunny.svg',
     rainChance: 2,
   };
 }
 
 function classifyWmoCode(
   code: number,
-  precipProb: number = 0
+  precipProb: number = 0,
+  isNight: boolean = false
 ): {
   conditionEn: string;
   conditionBn: string;
@@ -151,48 +166,48 @@ function classifyWmoCode(
     return {
       conditionEn: 'Thunderstorm',
       conditionBn: 'বজ্রবৃষ্টি ও ঝড়ো হাওয়া',
-      iconSrc: '/images/weather/rain.jpg',
+      iconSrc: '/icons/weather/thunderstorm.svg',
     };
   }
   if ((code >= 51 && code <= 67) || (code >= 80 && code <= 82) || precipProb >= 50) {
     return {
       conditionEn: code === 51 || code === 61 || code === 80 ? 'Light Rain' : 'Rain Showers',
       conditionBn: code === 51 || code === 61 || code === 80 ? 'হালকা বৃষ্টি' : 'বৃষ্টিপাত',
-      iconSrc: '/images/weather/rain.jpg',
+      iconSrc: '/icons/weather/rain.svg',
     };
   }
   if (code === 45 || code === 48) {
     return {
       conditionEn: 'Misty / Foggy',
       conditionBn: 'কুয়াশাচ্ছন্ন',
-      iconSrc: '/images/weather/partly_cloudy.jpg',
+      iconSrc: '/icons/weather/fog.svg',
     };
   }
   if (code === 3) {
     return {
       conditionEn: 'Overcast',
       conditionBn: 'মেঘলা আকাশ',
-      iconSrc: '/images/weather/partly_cloudy.jpg',
+      iconSrc: '/icons/weather/cloudy.svg',
     };
   }
   if (code === 2) {
     return {
       conditionEn: 'Partly Cloudy',
       conditionBn: 'আংশিক মেঘলা',
-      iconSrc: '/images/weather/partly_cloudy.jpg',
+      iconSrc: isNight ? '/icons/weather/partly-cloudy-night.svg' : '/icons/weather/partly-cloudy.svg',
     };
   }
   if (code === 1) {
     return {
-      conditionEn: 'Mostly Clear',
-      conditionBn: 'প্রায় পরিষ্কার আকাশ',
-      iconSrc: '/images/weather/sunny.jpg?v=2',
+      conditionEn: isNight ? 'Clear Night Sky' : 'Mostly Clear',
+      conditionBn: isNight ? 'পরিষ্কার রাতের আকাশ' : 'প্রায় পরিষ্কার আকাশ',
+      iconSrc: isNight ? '/icons/weather/clear-night.svg' : '/icons/weather/sunny.svg',
     };
   }
   return {
-    conditionEn: 'Clear Sky',
-    conditionBn: 'পরিষ্কার রৌদ্রোজ্জ্বল',
-    iconSrc: '/images/weather/sunny.jpg?v=2',
+    conditionEn: isNight ? 'Clear Night Sky' : 'Clear Sky',
+    conditionBn: isNight ? 'পরিষ্কার রাতের আকাশ' : 'পরিষ্কার রৌদ্রোজ্জ্বল',
+    iconSrc: isNight ? '/icons/weather/clear-night.svg' : '/icons/weather/sunny.svg',
   };
 }
 
@@ -249,10 +264,11 @@ async function fetchFromMetNorway(district: string, coord: DistrictCoord): Promi
       : typeof next6?.details?.precipitation_amount === 'number'
       ? next6.details.precipitation_amount / 6
       : 0;
+  const offsetMs = getOffsetMsForCoord(coord);
   const curCloud = typeof inst.cloud_area_fraction === 'number' ? inst.cloud_area_fraction : 15;
-  const curClass = classifyMetSymbol(curSymbol, curCloud, curPrecip);
+  const curClass = classifyMetSymbol(curSymbol, curCloud, curPrecip, isLocalNightNow(offsetMs));
 
-  const todayKey = getDhakaParts(nowMs).dateKey;
+  const todayKey = getLocalParts(nowMs, offsetMs).dateKey;
 
   interface DayBucket {
     date: string;
@@ -273,7 +289,7 @@ async function fetchFromMetNorway(district: string, coord: DistrictCoord): Promi
   for (const entry of ts) {
     const tMs = Date.parse(entry.time);
     if (!Number.isFinite(tMs)) continue;
-    const { dateKey, dayOfWeekIdx, hour } = getDhakaParts(tMs);
+    const { dateKey, dayOfWeekIdx, hour } = getLocalParts(tMs, offsetMs);
     if (dateKey < todayKey) continue;
 
     let b = buckets.get(dateKey);
@@ -387,9 +403,9 @@ async function fetchFromMetNorway(district: string, coord: DistrictCoord): Promi
 async function fetchFromOpenMeteo(district: string, coord: DistrictCoord): Promise<LiveWeatherResult | null> {
   const url =
     `https://api.open-meteo.com/v1/forecast?latitude=${coord.lat}&longitude=${coord.lon}` +
-    `&current=temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,weather_code,cloud_cover,wind_speed_10m` +
+    `&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,precipitation,weather_code,cloud_cover,wind_speed_10m` +
     `&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,wind_speed_10m_max` +
-    `&timezone=Asia%2FDhaka&forecast_days=7`;
+    `&timezone=auto&forecast_days=7`;
 
   const json = await fetchJson(url, 3500);
   const cur = json?.current;
@@ -397,7 +413,8 @@ async function fetchFromOpenMeteo(district: string, coord: DistrictCoord): Promi
   if (!cur || !Array.isArray(daily?.time)) return null;
 
   const curProb = Array.isArray(daily.precipitation_probability_max) ? daily.precipitation_probability_max[0] ?? 10 : 10;
-  const curCls = classifyWmoCode(Number(cur.weather_code ?? 0), cur.precipitation > 0 ? 75 : curProb);
+  const isNight = typeof cur.is_day === 'number' ? cur.is_day === 0 : isLocalNightNow(getOffsetMsForCoord(coord));
+  const curCls = classifyWmoCode(Number(cur.weather_code ?? 0), cur.precipitation > 0 ? 75 : curProb, isNight);
   const curTempExact = Math.round(Number(cur.temperature_2m) * 10) / 10;
   const curTemp = Math.round(curTempExact);
 
@@ -483,9 +500,10 @@ async function fetchFromNasaPower(district: string, coord: DistrictCoord): Promi
   const isRain = rainMm >= 2;
   const tempRound = Math.round(t2m);
 
+  const offsetMs = getOffsetMsForCoord(coord);
   const forecast7d: DailyForecastItem[] = Array.from({ length: 7 }, (_, i) => {
     const targetMs = Date.now() + i * 24 * 60 * 60 * 1000;
-    const { dateKey, dayOfWeekIdx } = getDhakaParts(targetMs);
+    const { dateKey, dayOfWeekIdx } = getLocalParts(targetMs, offsetMs);
     return {
       date: dateKey,
       dayOfWeekIdx,
@@ -498,9 +516,11 @@ async function fetchFromNasaPower(district: string, coord: DistrictCoord): Promi
       humidity: hum,
       conditionEn: isRain ? 'Light Rain' : 'Clear / Mild',
       conditionBn: isRain ? 'হালকা বৃষ্টি' : 'স্বাভাবিক আবহাওয়া',
-      iconSrc: isRain ? '/images/weather/rain.jpg' : '/images/weather/partly_cloudy.jpg',
+      iconSrc: isRain ? '/icons/weather/rain.svg' : '/icons/weather/partly-cloudy.svg',
     };
   });
+
+  const night = isLocalNightNow(offsetMs);
 
   return {
     success: true,
@@ -516,18 +536,47 @@ async function fetchFromNasaPower(district: string, coord: DistrictCoord): Promi
       windSpeed: windKmh,
       rainChance: isRain ? 60 : 15,
       cloudCover: isRain ? 70 : 20,
-      conditionEn: isRain ? 'Light Rain' : 'Clear / Mild',
-      conditionBn: isRain ? 'হালকা বৃষ্টি' : 'স্বাভাবিক আবহাওয়া',
-      iconSrc: isRain ? '/images/weather/rain.jpg' : '/images/weather/partly_cloudy.jpg',
+      conditionEn: isRain ? 'Light Rain' : night ? 'Clear Night Sky' : 'Clear / Mild',
+      conditionBn: isRain ? 'হালকা বৃষ্টি' : night ? 'পরিষ্কার রাতের আকাশ' : 'স্বাভাবিক আবহাওয়া',
+      iconSrc: isRain
+        ? '/icons/weather/rain.svg'
+        : night
+        ? '/icons/weather/clear-night.svg'
+        : '/icons/weather/partly-cloudy.svg',
     },
     forecast7d,
     fetchedAt: new Date().toISOString(),
   };
 }
 
-export async function getLiveWeatherForDistrict(rawDistrict: string = 'Dhaka'): Promise<LiveWeatherResult | null> {
-  const { district, coord } = resolveDistrictAndCoord(rawDistrict);
-  const cacheKey = district.toLowerCase();
+export async function getLiveWeatherForDistrict(
+  rawDistrict: string = 'Dhaka',
+  customCoord?: DistrictCoord | null
+): Promise<LiveWeatherResult | null> {
+  const hasValidCoord =
+    customCoord &&
+    Number.isFinite(customCoord.lat) &&
+    Number.isFinite(customCoord.lon) &&
+    customCoord.lat >= -90 &&
+    customCoord.lat <= 90 &&
+    customCoord.lon >= -180 &&
+    customCoord.lon <= 180;
+
+  const resolved = resolveDistrictAndCoord(rawDistrict);
+  const coord: DistrictCoord = hasValidCoord
+    ? { lat: Number(customCoord!.lat.toFixed(4)), lon: Number(customCoord!.lon.toFixed(4)) }
+    : resolved.coord;
+
+  const district =
+    hasValidCoord && (!rawDistrict || rawDistrict.toLowerCase() === 'gps' || rawDistrict.toLowerCase() === 'live')
+      ? isWithinBangladesh(coord.lat, coord.lon)
+        ? findNearestDistrict(coord.lat, coord.lon).district
+        : 'Live GPS Location'
+      : resolved.district;
+
+  const cacheKey = hasValidCoord
+    ? `gps_${coord.lat.toFixed(2)}_${coord.lon.toFixed(2)}`
+    : district.toLowerCase();
 
   const cached = weatherCache.get(cacheKey);
   if (cached && cached.expiresAt > Date.now()) {

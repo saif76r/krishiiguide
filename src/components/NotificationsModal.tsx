@@ -45,7 +45,7 @@ export const NotificationsModal: React.FC<NotificationsModalProps> = ({
     switch (category) {
       case 'weather':
         return {
-          src: '/images/weather/rain.jpg',
+          src: '/icons/weather/rain.svg',
           alt: 'Weather Alert',
         };
       case 'irrigation':
@@ -107,11 +107,11 @@ export const NotificationsModal: React.FC<NotificationsModalProps> = ({
         {/* Live Weather Status Bar for Today */}
         <div className="bg-gradient-to-r from-emerald-50 via-teal-50 to-blue-50 border-b border-emerald-100/80 p-3 flex items-center justify-between">
           <div className="flex items-center space-x-2.5">
-            <div className="w-9 h-9 rounded-xl overflow-hidden shadow-xs border border-emerald-300/90 flex items-center justify-center flex-shrink-0 bg-white">
+            <div className="w-9 h-9 rounded-xl p-1 shadow-xs border border-emerald-300/90 flex items-center justify-center flex-shrink-0 bg-emerald-950/90">
               <img
-                src={weather.rainChance > 30 ? '/images/weather/rain.jpg' : '/images/weather/partly_cloudy.jpg'}
+                src={weather.iconSrc}
                 alt="Live Weather Condition"
-                className="w-full h-full object-cover"
+                className="w-full h-full object-contain"
               />
             </div>
             <div>
@@ -189,11 +189,11 @@ export const NotificationsModal: React.FC<NotificationsModalProps> = ({
               {(() => {
                 const pic = getNotificationPic(item.category);
                 return (
-                  <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-xl overflow-hidden flex-shrink-0 shadow-xs border border-gray-200/90 bg-white relative">
+                  <div className={`w-11 h-11 sm:w-12 sm:h-12 rounded-xl overflow-hidden flex-shrink-0 shadow-xs border border-gray-200/90 relative ${pic.src.endsWith('.svg') ? 'bg-sky-50 p-1.5' : 'bg-white'}`}>
                     <img
                       src={pic.src}
                       alt={pic.alt}
-                      className="w-full h-full object-cover"
+                      className={`w-full h-full ${pic.src.endsWith('.svg') ? 'object-contain' : 'object-cover'}`}
                     />
                   </div>
                 );

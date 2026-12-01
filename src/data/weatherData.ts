@@ -8,23 +8,61 @@ export interface DistrictWeatherInfo {
   iconSrc: string;
 }
 
+import { resolveDistrictAndCoord } from '../services/modisService';
+
+function getSeasonalBaseline(region: 'hills' | 'northeast' | 'coastal' | 'southwest' | 'barind' | 'north' | 'central') {
+  const dhakaNow = new Date(Date.now() + 6 * 60 * 60 * 1000);
+  const month = dhakaNow.getUTCMonth(); // 0 = Jan .. 11 = Dec
+  const hour = dhakaNow.getUTCHours();
+  const isNight = hour >= 18 || hour < 6;
+
+  // Seasons in Bangladesh:
+  // Winter (Dec, Jan, Feb): cool nights (14-20°C), mild days (24-27°C)
+  // Pre-monsoon Summer (Mar, Apr, May): hot days (31-35°C), warm nights (24-27°C)
+  // Monsoon (Jun, Jul, Aug, Sep): humid rainy days (29-32°C), nights (25-27°C)
+  // Post-monsoon Autumn (Oct, Nov): pleasant days (27-30°C), nights (21-24°C)
+  const isWinter = month === 11 || month === 0 || month === 1;
+  const isSummer = month >= 2 && month <= 4;
+  const isMonsoon = month >= 5 && month <= 8;
+
+  const baseDay = isWinter ? 26 : isSummer ? 33 : isMonsoon ? 31 : 29;
+  const baseNight = isWinter ? 18 : isSummer ? 25 : isMonsoon ? 26 : 22;
+  let temp = isNight ? baseNight : baseDay;
+
+  if (region === 'hills' || region === 'north') {
+    temp -= isWinter ? 2 : 1;
+  } else if (region === 'barind' || region === 'southwest') {
+    temp += isSummer ? 2 : isWinter && isNight ? -1 : 0;
+  } else if (region === 'coastal') {
+    temp += isWinter && isNight ? 2 : isSummer ? -1 : 0;
+  }
+
+  return { temp, isWinter, isSummer, isMonsoon, isNight };
+}
+
 export const getDistrictWeather = (districtName: string = 'Rajshahi'): DistrictWeatherInfo => {
-  const d = (districtName || '').toLowerCase().trim();
+  const resolved = resolveDistrictAndCoord(districtName).district;
+  const d = (resolved || '').toLowerCase().trim();
 
   // 1. Chittagong Hill Tracts (Bandarban, Rangamati, Khagrachhari)
   if (d.includes('bandarban') || d.includes('rangamati') || d.includes('khagrachhari')) {
+    const s = getSeasonalBaseline('hills');
     return {
-      temp: 27,
-      conditionEn: 'Misty Hill Breezes',
-      conditionBn: 'পাহাড়ি স্নিগ্ধ কুয়াশাচ্ছন্ন',
-      humidity: 84,
-      rainChance: 50,
-      windSpeed: 10,
-      iconSrc: '/images/weather/partly_cloudy.jpg',
+      temp: s.temp,
+      conditionEn: s.isNight ? 'Clear Night Sky' : s.isMonsoon ? 'Misty Hill Showers' : 'Misty Hill Breezes',
+      conditionBn: s.isNight ? 'পরিষ্কার রাতের আকাশ' : s.isMonsoon ? 'পাহাড়ি বৃষ্টি' : 'পাহাড়ি স্নিগ্ধ আবহাওয়া',
+      humidity: s.isWinter ? 74 : 84,
+      rainChance: s.isWinter ? 10 : s.isMonsoon ? 65 : 30,
+      windSpeed: 9,
+      iconSrc: s.isMonsoon
+        ? '/icons/weather/rain.svg'
+        : s.isNight
+        ? '/icons/weather/clear-night.svg'
+        : '/icons/weather/partly-cloudy.svg',
     };
   }
 
-  // 2. Northeastern region (Sylhet division + Haor belt - highest rain)
+  // 2. Northeastern region (Sylhet division + Haor belt)
   if (
     d.includes('sylhet') ||
     d.includes('sunamganj') ||
@@ -32,18 +70,23 @@ export const getDistrictWeather = (districtName: string = 'Rajshahi'): DistrictW
     d.includes('habiganj') ||
     d.includes('netrokona')
   ) {
+    const s = getSeasonalBaseline('northeast');
     return {
-      temp: 28,
-      conditionEn: 'Light Rain & Humid',
-      conditionBn: 'হালকা বৃষ্টি ও আর্দ্র',
-      humidity: 82,
-      rainChance: 65,
-      windSpeed: 14,
-      iconSrc: '/images/weather/rain.jpg',
+      temp: s.temp,
+      conditionEn: s.isWinter ? (s.isNight ? 'Clear Night Sky' : 'Mild & Clear') : 'Light Rain & Humid',
+      conditionBn: s.isWinter ? (s.isNight ? 'পরিষ্কার রাতের আকাশ' : 'স্বাভাবিক রোদ') : 'হালকা বৃষ্টি ও আর্দ্র',
+      humidity: s.isWinter ? 72 : 82,
+      rainChance: s.isWinter ? 10 : 65,
+      windSpeed: 10,
+      iconSrc: s.isWinter
+        ? s.isNight
+          ? '/icons/weather/clear-night.svg'
+          : '/icons/weather/sunny.svg'
+        : '/icons/weather/rain.svg',
     };
   }
 
-  // 3. Coastal & Southeastern Delta (Chattogram, Cox's Bazar, Barishal, Bhola, Patuakhali, Barguna, Pirojpur, Jhalokathi, Feni, Noakhali, Lakshmipur)
+  // 3. Coastal & Southeastern Delta
   if (
     d.includes('chattogram') ||
     d.includes('chittagong') ||
@@ -62,18 +105,23 @@ export const getDistrictWeather = (districtName: string = 'Rajshahi'): DistrictW
     d.includes('jhalokathi') ||
     d.includes('jhalokati')
   ) {
+    const s = getSeasonalBaseline('coastal');
     return {
-      temp: 29,
-      conditionEn: 'Scattered Showers',
-      conditionBn: 'বিক্ষিপ্ত বৃষ্টিপাত',
-      humidity: 78,
-      rainChance: 45,
-      windSpeed: 18,
-      iconSrc: '/images/weather/rain.jpg',
+      temp: s.temp,
+      conditionEn: s.isWinter ? (s.isNight ? 'Clear Night Sky' : 'Clear & Mild') : 'Scattered Showers',
+      conditionBn: s.isWinter ? (s.isNight ? 'পরিষ্কার রাতের আকাশ' : 'পরিষ্কার আবহাওয়া') : 'বিক্ষিপ্ত বৃষ্টিপাত',
+      humidity: s.isWinter ? 72 : 78,
+      rainChance: s.isWinter ? 10 : 45,
+      windSpeed: 14,
+      iconSrc: s.isWinter
+        ? s.isNight
+          ? '/icons/weather/clear-night.svg'
+          : '/icons/weather/sunny.svg'
+        : '/icons/weather/rain.svg',
     };
   }
 
-  // 4. South-Western & Saline / Semi-Arid Belt (Khulna, Satkhira, Bagerhat, Jashore, Narail, Magura, Kushtia, Meherpur, Chuadanga, Jhenaidah)
+  // 4. South-Western & Saline / Semi-Arid Belt
   if (
     d.includes('khulna') ||
     d.includes('satkhira') ||
@@ -87,18 +135,19 @@ export const getDistrictWeather = (districtName: string = 'Rajshahi'): DistrictW
     d.includes('magura') ||
     d.includes('narail')
   ) {
+    const s = getSeasonalBaseline('southwest');
     return {
-      temp: 32,
-      conditionEn: 'Warm & Sunny',
-      conditionBn: 'উষ্ণ ও রৌদ্রোজ্জ্বল',
-      humidity: 58,
-      rainChance: 10,
-      windSpeed: 15,
-      iconSrc: '/images/weather/sunny.jpg',
+      temp: s.temp,
+      conditionEn: s.isNight ? 'Clear Night Sky' : s.isWinter ? 'Mild & Sunny' : 'Warm & Sunny',
+      conditionBn: s.isNight ? 'পরিষ্কার রাতের আকাশ' : s.isWinter ? 'স্বাভাবিক রৌদ্রোজ্জ্বল' : 'উষ্ণ ও রৌদ্রোজ্জ্বল',
+      humidity: s.isWinter ? 68 : 58,
+      rainChance: s.isMonsoon ? 40 : 10,
+      windSpeed: 10,
+      iconSrc: s.isNight ? '/icons/weather/clear-night.svg' : '/icons/weather/sunny.svg',
     };
   }
 
-  // 5. Barind Tract & Northern Drought Corridor (Rajshahi, Chapainawabganj, Naogaon, Natore, Bogura, Joypurhat, Pabna, Sirajganj)
+  // 5. Barind Tract & Northern Corridor
   if (
     d.includes('rajshahi') ||
     d.includes('chapainawabganj') ||
@@ -111,18 +160,19 @@ export const getDistrictWeather = (districtName: string = 'Rajshahi'): DistrictW
     d.includes('pabna') ||
     d.includes('sirajganj')
   ) {
+    const s = getSeasonalBaseline('barind');
     return {
-      temp: 33,
-      conditionEn: 'Dry & Clear Sun',
-      conditionBn: 'শুষ্ক ও উজ্জ্বল রোদ',
-      humidity: 55,
-      rainChance: 10,
-      windSpeed: 12,
-      iconSrc: '/images/weather/sunny.jpg',
+      temp: s.temp,
+      conditionEn: s.isNight ? 'Clear Night Sky' : s.isWinter ? 'Clear & Pleasant' : 'Dry & Clear Sun',
+      conditionBn: s.isNight ? 'পরিষ্কার রাতের আকাশ' : s.isWinter ? 'পরিষ্কার ও স্নিগ্ধ রোদ' : 'শুষ্ক ও উজ্জ্বল রোদ',
+      humidity: s.isWinter ? 72 : 55,
+      rainChance: s.isMonsoon ? 35 : 5,
+      windSpeed: 8,
+      iconSrc: s.isNight ? '/icons/weather/clear-night.svg' : '/icons/weather/sunny.svg',
     };
   }
 
-  // 6. Northern Piedmont & Tista (Dinajpur, Panchagarh, Thakurgaon, Nilphamari, Rangpur, Kurigram, Gaibandha, Lalmonirhat)
+  // 6. Northern Piedmont & Tista
   if (
     d.includes('dinajpur') ||
     d.includes('panchagarh') ||
@@ -133,27 +183,28 @@ export const getDistrictWeather = (districtName: string = 'Rajshahi'): DistrictW
     d.includes('gaibandha') ||
     d.includes('lalmonirhat')
   ) {
+    const s = getSeasonalBaseline('north');
     return {
-      temp: 29,
-      conditionEn: 'Pleasant & Breezy',
-      conditionBn: 'অনুকূল ও মৃদু বাতাস',
-      humidity: 65,
-      rainChance: 20,
-      windSpeed: 13,
-      iconSrc: '/images/weather/partly_cloudy.jpg',
+      temp: s.temp,
+      conditionEn: s.isNight ? 'Clear Night Sky' : 'Pleasant & Breezy',
+      conditionBn: s.isNight ? 'পরিষ্কার রাতের আকাশ' : 'অনুকূল ও মৃদু বাতাস',
+      humidity: 74,
+      rainChance: s.isMonsoon ? 45 : 10,
+      windSpeed: 9,
+      iconSrc: s.isNight ? '/icons/weather/clear-night.svg' : '/icons/weather/partly-cloudy.svg',
     };
   }
 
-  // 7. North-Central (Mymensingh, Jamalpur, Sherpur) & Central Padma Basin (Faridpur, Gopalganj, Madaripur, Rajbari, Shariatpur, Cumilla, Brahmanbaria)
-  // + Central Capital (Dhaka, Gazipur, Narayanganj, Narsingdi, Tangail, Manikganj, Munshiganj, Kishoreganj)
+  // 7. North-Central & Central Capital
+  const s = getSeasonalBaseline('central');
   return {
-    temp: 31,
-    conditionEn: 'Partly Cloudy',
-    conditionBn: 'আংশিক মেঘলা',
-    humidity: 68,
-    rainChance: 25,
-    windSpeed: 11,
-    iconSrc: '/images/weather/partly_cloudy.jpg',
+    temp: s.temp,
+    conditionEn: s.isNight ? 'Clear Night Sky' : 'Partly Cloudy',
+    conditionBn: s.isNight ? 'পরিষ্কার রাতের আকাশ' : 'আংশিক মেঘলা',
+    humidity: 70,
+    rainChance: s.isMonsoon ? 45 : 10,
+    windSpeed: 9,
+    iconSrc: s.isNight ? '/icons/weather/clear-night.svg' : '/icons/weather/partly-cloudy.svg',
   };
 };
 

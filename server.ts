@@ -136,8 +136,22 @@ app.all("/api/weather", async (req, res) => {
     (req.body && typeof req.body.district === "string" && req.body.district) ||
     "Dhaka";
 
+  const rawLat = req.query?.lat ?? req.body?.lat;
+  const rawLon = req.query?.lon ?? req.body?.lon;
+  const parsedLat = typeof rawLat === "number" ? rawLat : typeof rawLat === "string" ? parseFloat(rawLat) : NaN;
+  const parsedLon = typeof rawLon === "number" ? rawLon : typeof rawLon === "string" ? parseFloat(rawLon) : NaN;
+  const customCoord =
+    Number.isFinite(parsedLat) &&
+    Number.isFinite(parsedLon) &&
+    parsedLat >= -90 &&
+    parsedLat <= 90 &&
+    parsedLon >= -180 &&
+    parsedLon <= 180
+      ? { lat: parsedLat, lon: parsedLon }
+      : null;
+
   try {
-    const result = await getLiveWeatherForDistrict(rawDistrict);
+    const result = await getLiveWeatherForDistrict(rawDistrict, customCoord);
     if (result) {
       return res.json(result);
     }
@@ -316,8 +330,8 @@ Keep paragraphs concise and bulleted for easy reading on mobile screens by farme
         },
       ];
 
-      // Multi-model failover sequence: gemini-2.5-flash -> gemini-2.0-flash -> gemini-1.5-flash
-      const candidateModels = ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-1.5-flash"];
+      // Multi-model failover sequence: gemini-4-hydrogen -> gemini-3.1-flash-lite
+      const candidateModels = ["gemini-4-hydrogen", "gemini-3.1-flash-lite"];
       for (const modelCandidate of candidateModels) {
         try {
           const response = await ai.models.generateContent({
@@ -325,7 +339,6 @@ Keep paragraphs concise and bulleted for easy reading on mobile screens by farme
             contents,
             config: {
               systemInstruction: systemPrompt,
-              temperature: 0.7,
             },
           });
 

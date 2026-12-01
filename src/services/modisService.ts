@@ -149,13 +149,190 @@ const districtModisCache = new Map<string, { expiresAt: number; payload: ModisRe
 const DATES_CACHE_TTL_MS = 6 * 60 * 60 * 1000; // 6 hours
 const DISTRICT_CACHE_TTL_MS = 60 * 60 * 1000; // 1 hour
 
+const BENGALI_TO_ENGLISH_DISTRICT: Record<string, string> = {
+  'বাগেরহাট': 'Bagerhat',
+  'বান্দরবান': 'Bandarban',
+  'বরগুনা': 'Barguna',
+  'বরিশাল': 'Barishal',
+  'ভোলা': 'Bhola',
+  'বগুড়া': 'Bogura',
+  'বগুড়া': 'Bogura',
+  'ব্রাহ্মণবাড়িয়া': 'Brahmanbaria',
+  'ব্রাহ্মণবাড়িয়া': 'Brahmanbaria',
+  'চাঁদপুর': 'Chandpur',
+  'চাঁপাইনবাবগঞ্জ': 'Chapainawabganj',
+  'চট্টগ্রাম': 'Chattogram',
+  'চুয়াডাঙ্গা': 'Chuadanga',
+  'চুয়াডাঙ্গা': 'Chuadanga',
+  'কক্সবাজার': "Cox's Bazar",
+  'কুমিল্লা': 'Cumilla',
+  'ঢাকা': 'Dhaka',
+  'দিনাজপুর': 'Dinajpur',
+  'ফরিদপুর': 'Faridpur',
+  'ফেনী': 'Feni',
+  'গাইবান্ধা': 'Gaibandha',
+  'গাজীপুর': 'Gazipur',
+  'গোপালগঞ্জ': 'Gopalganj',
+  'হবিগঞ্জ': 'Habiganj',
+  'জামালপুর': 'Jamalpur',
+  'যশোর': 'Jashore',
+  'ঝালকাঠি': 'Jhalokathi',
+  'ঝিনাইদহ': 'Jhenaidah',
+  'জয়পুরহাট': 'Joypurhat',
+  'জয়পুরহাট': 'Joypurhat',
+  'খাগড়াছড়ি': 'Khagrachhari',
+  'খাগড়াছড়ি': 'Khagrachhari',
+  'খুলনা': 'Khulna',
+  'কিশোরগঞ্জ': 'Kishoreganj',
+  'কুড়িগ্রাম': 'Kurigram',
+  'কুড়িগ্রাম': 'Kurigram',
+  'কুষ্টিয়া': 'Kushtia',
+  'কুষ্টিয়া': 'Kushtia',
+  'লক্ষ্মীপুর': 'Lakshmipur',
+  'লালমনিরহাট': 'Lalmonirhat',
+  'মাদারীপুর': 'Madaripur',
+  'মাগুরা': 'Magura',
+  'মানিকগঞ্জ': 'Manikganj',
+  'মেহেরপুর': 'Meherpur',
+  'মৌলভীবাজার': 'Moulvibazar',
+  'মুন্সিগঞ্জ': 'Munshiganj',
+  'মুন্সীগঞ্জ': 'Munshiganj',
+  'ময়মনসিংহ': 'Mymensingh',
+  'ময়মনসিংহ': 'Mymensingh',
+  'নওগাঁ': 'Naogaon',
+  'নড়াইল': 'Narail',
+  'নড়াইল': 'Narail',
+  'নারায়ণগঞ্জ': 'Narayanganj',
+  'নারায়ণগঞ্জ': 'Narayanganj',
+  'নরসিংদী': 'Narsingdi',
+  'নাটোর': 'Natore',
+  'নেত্রকোণা': 'Netrokona',
+  'নেত্রকোনা': 'Netrokona',
+  'নীলফামারী': 'Nilphamari',
+  'নোয়াখালী': 'Noakhali',
+  'নোয়াখালী': 'Noakhali',
+  'পাবনা': 'Pabna',
+  'পঞ্চগড়': 'Panchagarh',
+  'পঞ্চগড়': 'Panchagarh',
+  'পটুয়াখালী': 'Patuakhali',
+  'পটুয়াখালী': 'Patuakhali',
+  'পিরোজপুর': 'Pirojpur',
+  'রাজবাড়ী': 'Rajbari',
+  'রাজবাড়ী': 'Rajbari',
+  'রাজশাহী': 'Rajshahi',
+  'রাঙ্গামাটি': 'Rangamati',
+  'রাঙামাটি': 'Rangamati',
+  'রংপুর': 'Rangpur',
+  'সাতক্ষীরা': 'Satkhira',
+  'শরীয়তপুর': 'Shariatpur',
+  'শরীয়তপুর': 'Shariatpur',
+  'শেরপুর': 'Sherpur',
+  'সিরাজগঞ্জ': 'Sirajganj',
+  'সুনামগঞ্জ': 'Sunamganj',
+  'সিলেট': 'Sylhet',
+  'টাঙ্গাইল': 'Tangail',
+  'ঠাকুরগাঁও': 'Thakurgaon',
+};
+
+const CANONICAL_64_DISTRICTS: Record<string, { name: string; coord: DistrictCoord }> = {
+  bagerhat: { name: 'Bagerhat', coord: DISTRICT_COORDINATES.bagerhat },
+  bandarban: { name: 'Bandarban', coord: DISTRICT_COORDINATES.bandarban },
+  barguna: { name: 'Barguna', coord: DISTRICT_COORDINATES.barguna },
+  barishal: { name: 'Barishal', coord: DISTRICT_COORDINATES.barishal },
+  bhola: { name: 'Bhola', coord: DISTRICT_COORDINATES.bhola },
+  bogura: { name: 'Bogura', coord: DISTRICT_COORDINATES.bogura },
+  brahmanbaria: { name: 'Brahmanbaria', coord: DISTRICT_COORDINATES.brahmanbaria },
+  chandpur: { name: 'Chandpur', coord: DISTRICT_COORDINATES.chandpur },
+  chapainawabganj: { name: 'Chapainawabganj', coord: DISTRICT_COORDINATES.chapainawabganj },
+  chattogram: { name: 'Chattogram', coord: DISTRICT_COORDINATES.chattogram },
+  chuadanga: { name: 'Chuadanga', coord: DISTRICT_COORDINATES.chuadanga },
+  "cox's bazar": { name: "Cox's Bazar", coord: DISTRICT_COORDINATES["cox's bazar"] },
+  cumilla: { name: 'Cumilla', coord: DISTRICT_COORDINATES.cumilla },
+  dhaka: { name: 'Dhaka', coord: DISTRICT_COORDINATES.dhaka },
+  dinajpur: { name: 'Dinajpur', coord: DISTRICT_COORDINATES.dinajpur },
+  faridpur: { name: 'Faridpur', coord: DISTRICT_COORDINATES.faridpur },
+  feni: { name: 'Feni', coord: DISTRICT_COORDINATES.feni },
+  gaibandha: { name: 'Gaibandha', coord: DISTRICT_COORDINATES.gaibandha },
+  gazipur: { name: 'Gazipur', coord: DISTRICT_COORDINATES.gazipur },
+  gopalganj: { name: 'Gopalganj', coord: DISTRICT_COORDINATES.gopalganj },
+  habiganj: { name: 'Habiganj', coord: DISTRICT_COORDINATES.habiganj },
+  jamalpur: { name: 'Jamalpur', coord: DISTRICT_COORDINATES.jamalpur },
+  jashore: { name: 'Jashore', coord: DISTRICT_COORDINATES.jashore },
+  jhalokathi: { name: 'Jhalokathi', coord: DISTRICT_COORDINATES.jhalokathi },
+  jhenaidah: { name: 'Jhenaidah', coord: DISTRICT_COORDINATES.jhenaidah },
+  joypurhat: { name: 'Joypurhat', coord: DISTRICT_COORDINATES.joypurhat },
+  khagrachhari: { name: 'Khagrachhari', coord: DISTRICT_COORDINATES.khagrachhari },
+  khulna: { name: 'Khulna', coord: DISTRICT_COORDINATES.khulna },
+  kishoreganj: { name: 'Kishoreganj', coord: DISTRICT_COORDINATES.kishoreganj },
+  kurigram: { name: 'Kurigram', coord: DISTRICT_COORDINATES.kurigram },
+  kushtia: { name: 'Kushtia', coord: DISTRICT_COORDINATES.kushtia },
+  lakshmipur: { name: 'Lakshmipur', coord: DISTRICT_COORDINATES.lakshmipur },
+  lalmonirhat: { name: 'Lalmonirhat', coord: DISTRICT_COORDINATES.lalmonirhat },
+  madaripur: { name: 'Madaripur', coord: DISTRICT_COORDINATES.madaripur },
+  magura: { name: 'Magura', coord: DISTRICT_COORDINATES.magura },
+  manikganj: { name: 'Manikganj', coord: DISTRICT_COORDINATES.manikganj },
+  meherpur: { name: 'Meherpur', coord: DISTRICT_COORDINATES.meherpur },
+  moulvibazar: { name: 'Moulvibazar', coord: DISTRICT_COORDINATES.moulvibazar },
+  munshiganj: { name: 'Munshiganj', coord: DISTRICT_COORDINATES.munshiganj },
+  mymensingh: { name: 'Mymensingh', coord: DISTRICT_COORDINATES.mymensingh },
+  naogaon: { name: 'Naogaon', coord: DISTRICT_COORDINATES.naogaon },
+  narail: { name: 'Narail', coord: DISTRICT_COORDINATES.narail },
+  narayanganj: { name: 'Narayanganj', coord: DISTRICT_COORDINATES.narayanganj },
+  narsingdi: { name: 'Narsingdi', coord: DISTRICT_COORDINATES.narsingdi },
+  natore: { name: 'Natore', coord: DISTRICT_COORDINATES.natore },
+  netrokona: { name: 'Netrokona', coord: DISTRICT_COORDINATES.netrokona },
+  nilphamari: { name: 'Nilphamari', coord: DISTRICT_COORDINATES.nilphamari },
+  noakhali: { name: 'Noakhali', coord: DISTRICT_COORDINATES.noakhali },
+  pabna: { name: 'Pabna', coord: DISTRICT_COORDINATES.pabna },
+  panchagarh: { name: 'Panchagarh', coord: DISTRICT_COORDINATES.panchagarh },
+  patuakhali: { name: 'Patuakhali', coord: DISTRICT_COORDINATES.patuakhali },
+  pirojpur: { name: 'Pirojpur', coord: DISTRICT_COORDINATES.pirojpur },
+  rajbari: { name: 'Rajbari', coord: DISTRICT_COORDINATES.rajbari },
+  rajshahi: { name: 'Rajshahi', coord: DISTRICT_COORDINATES.rajshahi },
+  rangamati: { name: 'Rangamati', coord: DISTRICT_COORDINATES.rangamati },
+  rangpur: { name: 'Rangpur', coord: DISTRICT_COORDINATES.rangpur },
+  satkhira: { name: 'Satkhira', coord: DISTRICT_COORDINATES.satkhira },
+  shariatpur: { name: 'Shariatpur', coord: DISTRICT_COORDINATES.shariatpur },
+  sherpur: { name: 'Sherpur', coord: DISTRICT_COORDINATES.sherpur },
+  sirajganj: { name: 'Sirajganj', coord: DISTRICT_COORDINATES.sirajganj },
+  sunamganj: { name: 'Sunamganj', coord: DISTRICT_COORDINATES.sunamganj },
+  sylhet: { name: 'Sylhet', coord: DISTRICT_COORDINATES.sylhet },
+  tangail: { name: 'Tangail', coord: DISTRICT_COORDINATES.tangail },
+  thakurgaon: { name: 'Thakurgaon', coord: DISTRICT_COORDINATES.thakurgaon },
+};
+
+export function isWithinBangladesh(lat: number, lon: number): boolean {
+  return lat >= 20.4 && lat <= 26.8 && lon >= 87.9 && lon <= 92.8;
+}
+
+export function findNearestDistrict(lat: number, lon: number): { district: string; distanceKm: number } {
+  const toRad = (deg: number) => (deg * Math.PI) / 180;
+  let bestDistrict = 'Dhaka';
+  let bestKm = Infinity;
+
+  for (const entry of Object.values(CANONICAL_64_DISTRICTS)) {
+    const dLat = toRad(entry.coord.lat - lat);
+    const dLon = toRad(entry.coord.lon - lon);
+    const a =
+      Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+      Math.cos(toRad(lat)) * Math.cos(toRad(entry.coord.lat)) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+    const km = 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    if (km < bestKm) {
+      bestKm = km;
+      bestDistrict = entry.name;
+    }
+  }
+  return { district: bestDistrict, distanceKm: Math.round(bestKm * 10) / 10 };
+}
+
 export function resolveDistrictAndCoord(rawDistrict: string = 'Dhaka'): {
   district: string;
   coord: DistrictCoord;
 } {
   const cleaned = (rawDistrict || 'Dhaka').trim();
-  const key = cleaned.toLowerCase();
-  const canonical = CANONICAL_DISTRICT_MAP[key] || cleaned;
+  const bnMapped = BENGALI_TO_ENGLISH_DISTRICT[cleaned] || cleaned;
+  const key = bnMapped.toLowerCase();
+  const canonical = CANONICAL_DISTRICT_MAP[key] || bnMapped;
   const coord =
     DISTRICT_COORDINATES[key] ||
     DISTRICT_COORDINATES[canonical.toLowerCase()] ||

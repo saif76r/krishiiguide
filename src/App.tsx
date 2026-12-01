@@ -16,12 +16,14 @@ import {
   RefreshCw,
   Sparkles,
   MapPin,
-  ChevronDown
+  ChevronDown,
+  LocateFixed,
+  Loader2
 } from 'lucide-react';
 import { Language, NotificationItem, FarmerUser } from './types';
 import { INITIAL_NOTIFICATIONS, BANGLADESH_DISTRICTS, getDistrictNameBn } from './data/bangladeshAgriData';
 import { getLiveDateDisplay } from './data/weatherData';
-import { useLiveWeather } from './utils/weatherClient';
+import { useLiveWeather, useLiveGpsLocation } from './utils/weatherClient';
 import { 
   getRealtimeAgronomicUpdates, 
   generateDailyWeatherNotifications, 
@@ -71,7 +73,17 @@ export function App() {
     }
   };
 
+  const {
+    gpsMode,
+    gpsStatus,
+    gpsLocation,
+    isGpsActive,
+    requestLiveGps,
+    setManualDistrictMode,
+  } = useLiveGpsLocation();
+
   const handleDistrictChange = (newDistrict: string) => {
+    setManualDistrictMode();
     if (currentUser) {
       const updated = { ...currentUser, district: newDistrict };
       setCurrentUser(updated);
@@ -150,9 +162,22 @@ export function App() {
     });
   };
 
+  const effectiveDistrict =
+    gpsMode === 'gps' && gpsLocation?.nearestDistrict
+      ? gpsLocation.nearestDistrict
+      : currentUser?.district || 'Dhaka';
+
+  const {
+    weather: currentWeather,
+    liveWeather,
+    isLive: isWeatherLive,
+    isLoading: isWeatherLoading,
+    isGpsWeather,
+  } = useLiveWeather(effectiveDistrict);
+
   // Sync real-time daily notifications based on weather
   const syncWeatherNotifications = useCallback((forceRefresh: boolean = false) => {
-    const district = currentUser?.district || 'Rajshahi';
+    const district = effectiveDistrict || 'Rajshahi';
     const todayDate = new Date();
     const todayKey = todayDate.toISOString().split('T')[0];
     const lastSyncDate = localStorage.getItem('krishi_last_weather_notify_date');
@@ -188,7 +213,7 @@ export function App() {
         );
       }
     }
-  }, [currentUser?.district, isBn]);
+  }, [effectiveDistrict, isBn]);
 
   useEffect(() => {
     syncWeatherNotifications(false);
@@ -198,11 +223,11 @@ export function App() {
   const [agronomicRefreshCount, setAgronomicRefreshCount] = useState<number>(0);
   const agronomicUpdates = useMemo(() => {
     return getRealtimeAgronomicUpdates(
-      currentUser?.district || 'Rajshahi',
+      effectiveDistrict || 'Rajshahi',
       currentUser?.primaryCrop,
       new Date()
     );
-  }, [currentUser?.district, currentUser?.primaryCrop, agronomicRefreshCount]);
+  }, [effectiveDistrict, currentUser?.primaryCrop, agronomicRefreshCount, liveWeather?.observedAt]);
 
   const openChatWithTopic = (topic: string) => {
     setChatTopic(topic);
@@ -299,8 +324,6 @@ export function App() {
     };
   }, [currentUser]);
 
-  const { weather: currentWeather, liveWeather } = useLiveWeather(currentUser?.district || 'Dhaka');
-
   // IF NOT LOGGED IN -> CHECK IF WELCOME / LANGUAGE STEP IS COMPLETED FIRST
   if (!currentUser) {
     if (!hasCompletedWelcome) {
@@ -371,7 +394,7 @@ export function App() {
                     <MapPin className="w-3.5 h-3.5 text-[#0B5334] absolute left-2.5 pointer-events-none" />
                     <select
                       aria-label={isBn ? 'জেলা নির্বাচন করুন' : 'Select District'}
-                      value={currentUser.district}
+                      value={effectiveDistrict}
                       onChange={(e) => handleDistrictChange(e.target.value)}
                       className="appearance-none bg-white border border-gray-200 hover:border-emerald-400 rounded-full pl-7 pr-7 py-1 text-xs font-bold text-gray-700 outline-none cursor-pointer shadow-2xs transition-colors"
                     >
@@ -383,6 +406,23 @@ export function App() {
                     </select>
                     <ChevronDown className="w-3.5 h-3.5 text-gray-500 absolute right-2 pointer-events-none" />
                   </div>
+                  <button
+                    type="button"
+                    onClick={() => requestLiveGps(true)}
+                    title={isBn ? 'লাইভ GPS অবস্থান অনুযায়ী আবহাওয়া দেখুন' : 'Use live GPS location weather'}
+                    className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-bold border transition-all cursor-pointer active:scale-95 ${
+                      isGpsActive
+                        ? 'bg-emerald-50 border-emerald-400 text-[#0B5334] shadow-2xs'
+                        : 'bg-white border-gray-200 hover:border-emerald-400 text-gray-600'
+                    }`}
+                  >
+                    {gpsStatus === 'locating' ? (
+                      <Loader2 className="w-3 h-3 animate-spin text-[#0B5334]" />
+                    ) : (
+                      <LocateFixed className={`w-3 h-3 ${isGpsActive ? 'text-[#0B5334]' : 'text-gray-500'}`} />
+                    )}
+                    <span>{isBn ? 'GPS' : 'GPS'}</span>
+                  </button>
                 </div>
               </div>
 
@@ -414,14 +454,14 @@ export function App() {
               className="w-full text-left rounded-[22px] bg-gradient-to-br from-[#0C5A38] via-[#0B5334] to-[#084128] hover:brightness-105 active:scale-[0.995] text-white p-4 sm:p-5 shadow-[0_12px_28px_-10px_rgba(11,83,52,0.45)] transition-all cursor-pointer flex items-center justify-between gap-3"
             >
               <div className="flex items-center gap-3.5 min-w-0">
-                <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl overflow-hidden flex-shrink-0 flex items-center justify-center bg-white/10">
+                <div className="w-12 h-12 sm:w-14 sm:h-14 flex-shrink-0 flex items-center justify-center">
                   <img
                     src={currentWeather.iconSrc}
                     alt={currentWeather.conditionEn}
                     referrerPolicy="no-referrer"
-                    className="w-full h-full object-cover"
+                    className="w-full h-full object-contain drop-shadow-[0_2px_8px_rgba(0,0,0,0.22)]"
                     onError={(e) => {
-                      (e.target as HTMLImageElement).src = '/images/weather/partly_cloudy.jpg';
+                      (e.target as HTMLImageElement).src = '/icons/weather/partly-cloudy.svg';
                     }}
                   />
                 </div>
@@ -429,21 +469,42 @@ export function App() {
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
                     <span className="text-3xl sm:text-[34px] font-black tracking-tight leading-none tabular-nums">
-                      {isBn ? `${toBnDigits(currentWeather.temp)}°C` : `${currentWeather.temp}°C`}
+                      {isWeatherLoading && !isWeatherLive
+                        ? '--°C'
+                        : isBn
+                        ? `${toBnDigits(currentWeather.temp)}°C`
+                        : `${currentWeather.temp}°C`}
                     </span>
-                    <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full border border-white/40 bg-white/10 text-white">
-                      {isBn ? 'লাইভ' : 'Live'}
+                    <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full border border-white/40 bg-white/10 text-white inline-flex items-center gap-1">
+                      {isWeatherLoading && !isWeatherLive && (
+                        <Loader2 className="w-2.5 h-2.5 animate-spin" />
+                      )}
+                      {isGpsWeather && gpsLocation
+                        ? isBn
+                          ? 'লাইভ • GPS'
+                          : 'Live • GPS'
+                        : isBn
+                        ? 'লাইভ'
+                        : 'Live'}
                     </span>
                   </div>
                   <p className="text-xs sm:text-sm font-bold text-white/95 mt-1 truncate">
                     {isBn ? currentWeather.conditionBn : currentWeather.conditionEn}
                   </p>
                   <p className="text-[11px] sm:text-xs text-emerald-100/80 flex items-center gap-1 mt-0.5 truncate">
-                    <MapPin className="w-3 h-3 flex-shrink-0" />
-                    <span>
-                      {isBn
-                        ? `${getDistrictNameBn(currentUser.district)}, বাংলাদেশ`
-                        : `${currentUser.district}, Bangladesh`}
+                    {isGpsWeather && gpsLocation ? (
+                      <LocateFixed className="w-3 h-3 flex-shrink-0 text-emerald-300" />
+                    ) : (
+                      <MapPin className="w-3 h-3 flex-shrink-0" />
+                    )}
+                    <span className="truncate">
+                      {isGpsWeather && gpsLocation
+                        ? isBn
+                          ? gpsLocation.placeNameBn
+                          : gpsLocation.placeNameEn
+                        : isBn
+                        ? `${getDistrictNameBn(effectiveDistrict)}, বাংলাদেশ`
+                        : `${effectiveDistrict}, Bangladesh`}
                     </span>
                   </p>
                 </div>
@@ -455,7 +516,11 @@ export function App() {
                     {isBn ? 'আর্দ্রতা' : 'Humidity'}
                   </span>
                   <span className="block text-base sm:text-lg font-black text-white tabular-nums mt-0.5">
-                    {isBn ? `${toBnDigits(currentWeather.humidity)}%` : `${currentWeather.humidity}%`}
+                    {isWeatherLoading && !isWeatherLive
+                      ? '--%'
+                      : isBn
+                      ? `${toBnDigits(currentWeather.humidity)}%`
+                      : `${currentWeather.humidity}%`}
                   </span>
                 </div>
                 <div className="text-center">
@@ -509,8 +574,8 @@ export function App() {
                     </div>
                     <p className="text-xs text-slate-300 group-hover:text-slate-100 transition-colors mt-0.5 truncate font-normal">
                       {isBn
-                        ? `${currentUser.district} জেলার স্যাটেলাইট ক্লাইমেট, ঝুঁকি ও ফসল উপযুক্ততা যাচাই`
-                        : `Satellite climatology, risk analysis & crop suitability for ${currentUser.district}`}
+                        ? `${getDistrictNameBn(effectiveDistrict)} জেলার স্যাটেলাইট ক্লাইমেট, ঝুঁকি ও ফসল উপযুক্ততা যাচাই`
+                        : `Satellite climatology, risk analysis & crop suitability for ${effectiveDistrict}`}
                     </p>
                   </div>
                 </div>
@@ -598,11 +663,11 @@ export function App() {
                   onClick={() => setCurrentTab('nasa')}
                   className="p-3 bg-white hover:bg-emerald-50/70 active:scale-[0.98] rounded-2xl border border-gray-200/80 text-center flex flex-col items-center justify-center transition-all group shadow-2xs cursor-pointer"
                 >
-                  <div className="w-12 h-12 rounded-xl bg-sky-50 flex items-center justify-center mb-2 overflow-hidden group-hover:scale-105 transition-transform">
+                  <div className="w-12 h-12 rounded-xl bg-sky-50 flex items-center justify-center mb-2 p-1.5 overflow-hidden group-hover:scale-105 transition-transform">
                     <DynamicIconPic
                       name="weather"
                       alt="Weather"
-                      className="w-full h-full object-cover rounded-xl"
+                      className="w-full h-full object-contain"
                     />
                   </div>
                   <span className="text-xs font-bold text-gray-800 leading-tight">
@@ -827,7 +892,7 @@ export function App() {
           <NasaEarthView
             language={language}
             onBack={() => setCurrentTab('home')}
-            selectedDistrict={currentUser.district}
+            selectedDistrict={effectiveDistrict}
             onOpenChatWithTopic={openChatWithTopic}
             onNavigateToCropGuide={handleNavigateToCrop}
           />
@@ -936,7 +1001,7 @@ export function App() {
         onClose={() => setIsNotificationsOpen(false)}
         language={language}
         notifications={notifications}
-        currentDistrict={currentUser.district}
+        currentDistrict={effectiveDistrict}
         onMarkAllAsRead={handleMarkAllNotificationsRead}
         onRefreshDailyWeatherAlerts={() => syncWeatherNotifications(true)}
         onOpenChatWithTopic={openChatWithTopic}

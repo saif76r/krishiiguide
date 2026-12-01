@@ -88,9 +88,8 @@ Keep paragraphs concise and bulleted for easy reading on mobile screens by farme
       ];
 
       const candidateModels = [
-        'gemini-2.5-flash',
-        'gemini-2.0-flash',
-        'gemini-1.5-flash',
+        'gemini-4-hydrogen',
+        'gemini-3.1-flash-lite',
       ];
       for (const modelCandidate of candidateModels) {
         try {
@@ -99,7 +98,6 @@ Keep paragraphs concise and bulleted for easy reading on mobile screens by farme
             contents,
             config: {
               systemInstruction: systemPrompt,
-              temperature: 0.7,
             },
           });
 
