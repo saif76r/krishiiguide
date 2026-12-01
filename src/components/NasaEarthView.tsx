@@ -16,8 +16,7 @@ import {
   AlertCircle,
   ChevronDown,
   ChevronRight,
-  Loader2,
-  LocateFixed
+  Loader2
 } from 'lucide-react';
 import { Language } from '../types';
 import { RiskPredictorCard } from './RiskPredictorCard';
@@ -106,10 +105,7 @@ export const NasaEarthView: React.FC<NasaEarthViewProps> = ({
   // Interactive district selection that syncs with prop & live GPS
   const {
     gpsMode,
-    gpsStatus,
     gpsLocation,
-    isGpsActive,
-    requestLiveGps,
     setManualDistrictMode,
   } = useLiveGpsLocation();
   const [currentDistrict, setCurrentDistrict] = useState<string>(selectedDistrict || 'Dhaka');
@@ -453,9 +449,9 @@ export const NasaEarthView: React.FC<NasaEarthViewProps> = ({
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 w-full overflow-x-hidden">
       {/* Top Header Card - With Real Satellite Earth Picture Background */}
-      <div className="rounded-2xl sm:rounded-3xl text-white p-4 sm:p-5 shadow-lg relative overflow-hidden border border-blue-900/50">
+      <div className="rounded-2xl sm:rounded-3xl text-white p-3.5 sm:p-5 shadow-lg relative overflow-hidden border border-blue-900/50">
         {/* Real Satellite Earth Picture Background */}
         <div className="absolute inset-0 z-0 overflow-hidden pointer-events-none">
           <img
@@ -464,13 +460,13 @@ export const NasaEarthView: React.FC<NasaEarthViewProps> = ({
             className="w-full h-full object-cover object-center scale-100"
           />
           {/* Multi-layer gradient so the Earth picture is clearly visible and rich, with 100% crisp text */}
-          <div className="absolute inset-0 bg-gradient-to-r from-slate-950/85 via-slate-900/75 to-blue-950/70" />
-          <div className="absolute inset-0 bg-gradient-to-t from-slate-950/60 via-transparent to-cyan-500/15" />
+          <div className="absolute inset-0 bg-gradient-to-r from-slate-950/88 via-slate-900/80 to-blue-950/75" />
+          <div className="absolute inset-0 bg-gradient-to-t from-slate-950/65 via-transparent to-cyan-500/15" />
         </div>
 
         <div className="relative z-10">
-          {/* Back & Title */}
-          <div className="flex items-center space-x-2.5 sm:space-x-3 mb-3.5 sm:mb-4">
+          {/* Row 1: Back + Satellite Icon + Title & Badge (no collision on mobile) */}
+          <div className="flex items-center gap-2.5 sm:gap-3 mb-2.5">
             <button
               id="nasa-back-btn"
               type="button"
@@ -483,55 +479,36 @@ export const NasaEarthView: React.FC<NasaEarthViewProps> = ({
               <Satellite className="w-5 h-5 sm:w-6 sm:h-6 text-cyan-300" />
             </div>
             <div className="min-w-0 flex-1">
-              <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <h1 className="text-lg sm:text-xl font-black truncate text-white leading-tight">
-                    {isBn ? 'স্যাটেলাইট ক্লাইমেট তথ্য' : 'Satellite Climate Data'}
-                  </h1>
-                  <div className="flex items-center flex-wrap gap-1.5 mt-0.5">
-                    <span className="text-[10px] bg-blue-500/30 border border-blue-400/40 text-cyan-200 px-2 py-0.5 rounded-full font-bold uppercase flex-shrink-0 backdrop-blur-xs">
-                      POWER • MODIS • IMERG
-                    </span>
-                  </div>
-                </div>
-                {/* Compact District Switcher + GPS Button in Top Bar */}
-                <div className="flex items-center space-x-1.5 flex-shrink-0">
-                  <div className="flex items-center space-x-1 bg-white/15 backdrop-blur-md px-2 py-1 rounded-xl border border-white/25 shadow-xs">
-                    <MapPin className="w-3 h-3 text-emerald-400 flex-shrink-0" />
-                    <select
-                      id="nasa-header-district-select"
-                      value={currentDistrict}
-                      onChange={(e) => handleManualDistrictSelect(e.target.value)}
-                      className="bg-transparent text-white font-bold text-xs border-none outline-none cursor-pointer focus:ring-0 pr-1 py-0"
-                    >
-                      {BANGLADESH_DISTRICTS.map((d) => (
-                        <option key={d} value={d} className="bg-slate-900 text-white">
-                          {isBn ? `${getDistrictNameBn(d)} (${d})` : d}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => requestLiveGps(true)}
-                    title={isBn ? 'লাইভ GPS অবস্থান ব্যবহার করুন' : 'Use Live GPS Location'}
-                    className={`p-1.5 rounded-xl border backdrop-blur-md transition-all cursor-pointer active:scale-95 ${
-                      isGpsActive
-                        ? 'bg-emerald-500/30 border-emerald-300/70 text-emerald-200'
-                        : 'bg-white/15 border-white/25 text-white/80 hover:text-white'
-                    }`}
-                  >
-                    {gpsStatus === 'locating' ? (
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    ) : (
-                      <LocateFixed className="w-3.5 h-3.5" />
-                    )}
-                  </button>
-                </div>
+              <h1 className="text-base sm:text-xl font-black text-white leading-tight truncate">
+                {isBn ? 'স্যাটেলাইট ক্লাইমেট তথ্য' : 'Satellite Climate Data'}
+              </h1>
+              <div className="flex items-center flex-wrap gap-1.5 mt-1">
+                <span className="text-[10px] bg-blue-500/30 border border-blue-400/40 text-cyan-200 px-2 py-0.5 rounded-full font-bold uppercase flex-shrink-0 backdrop-blur-xs">
+                  POWER • MODIS • IMERG
+                </span>
               </div>
-              <p className="text-xs text-slate-200 truncate mt-1">
-                {isBn ? `${getDistrictNameBn(currentDistrict)} জেলার স্যাটেলাইট ও মৃত্তিকা তথ্য` : `Satellite & soil telemetry for ${currentDistrict}`}
-              </p>
+            </div>
+          </div>
+
+          {/* Row 2: Subtitle + Compact District Selector */}
+          <div className="flex items-center justify-between gap-2 mb-3.5 bg-white/10 border border-white/15 rounded-xl px-2.5 py-1.5 backdrop-blur-xs">
+            <p className="text-[11px] sm:text-xs text-slate-100 truncate min-w-0 flex-1">
+              {isBn ? `${getDistrictNameBn(currentDistrict)} জেলার স্যাটেলাইট ও মৃত্তিকা তথ্য` : `Satellite & soil telemetry for ${currentDistrict}`}
+            </p>
+            <div className="flex items-center space-x-1 bg-black/30 px-2 py-1 rounded-lg border border-white/20 flex-shrink-0 max-w-[140px] sm:max-w-[180px]">
+              <MapPin className="w-3 h-3 text-emerald-400 flex-shrink-0" />
+              <select
+                id="nasa-header-district-select"
+                value={currentDistrict}
+                onChange={(e) => handleManualDistrictSelect(e.target.value)}
+                className="bg-transparent text-white font-bold text-xs border-none outline-none cursor-pointer focus:ring-0 pr-0.5 py-0 w-full truncate"
+              >
+                {BANGLADESH_DISTRICTS.map((d) => (
+                  <option key={d} value={d} className="bg-slate-900 text-white">
+                    {isBn ? getDistrictNameBn(d) : d}
+                  </option>
+                ))}
+              </select>
             </div>
           </div>
 
@@ -613,17 +590,17 @@ export const NasaEarthView: React.FC<NasaEarthViewProps> = ({
                 }}
               />
               {/* Location Pill with Interactive Selector */}
-              <div className="absolute top-2 right-2 bg-black/75 backdrop-blur-md px-2.5 py-1 rounded-xl text-white text-xs font-medium flex items-center space-x-1.5 border border-white/20 shadow-lg">
+              <div className="absolute top-2 right-2 bg-black/75 backdrop-blur-md px-2.5 py-1 rounded-xl text-white text-xs font-medium flex items-center space-x-1.5 border border-white/20 shadow-lg max-w-[165px] sm:max-w-none">
                 <MapPin className="w-3.5 h-3.5 text-emerald-400 flex-shrink-0" />
                 <select
                   id="nasa-land-district-selector"
                   value={currentDistrict}
                   onChange={(e) => handleManualDistrictSelect(e.target.value)}
-                  className="bg-transparent text-white font-bold text-xs border-none outline-none cursor-pointer focus:ring-0 pr-1 py-0.5"
+                  className="bg-transparent text-white font-bold text-xs border-none outline-none cursor-pointer focus:ring-0 pr-1 py-0.5 truncate w-full"
                 >
                   {BANGLADESH_DISTRICTS.map((d) => (
                     <option key={d} value={d} className="bg-slate-900 text-white">
-                      {isBn ? `${getDistrictNameBn(d)} (${d})` : `${d}, Bangladesh`}
+                      {isBn ? getDistrictNameBn(d) : `${d}, Bangladesh`}
                     </option>
                   ))}
                 </select>
@@ -825,45 +802,26 @@ export const NasaEarthView: React.FC<NasaEarthViewProps> = ({
               {/* Content on top of Glass */}
               <div className="relative z-10">
                 <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <div className="flex items-center flex-wrap gap-1.5">
-                      <div className="inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-full bg-white/20 backdrop-blur-md border border-white/30 text-xs text-white font-semibold shadow-xs">
-                        <MapPin className="w-3.5 h-3.5 text-[#D8E9A8]" />
-                        <select
-                          id="nasa-weather-district-select"
-                          value={currentDistrict}
-                          onChange={(e) => handleManualDistrictSelect(e.target.value)}
-                          className="bg-transparent text-white font-bold text-xs border-none outline-none cursor-pointer focus:ring-0 pr-1 py-0"
-                        >
-                          {BANGLADESH_DISTRICTS.map((d) => (
-                            <option key={d} value={d} className="bg-slate-900 text-white">
-                              {isBn ? `${getDistrictNameBn(d)} (${d})` : `${d}, Bangladesh`}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => requestLiveGps(true)}
-                        title={isBn ? 'লাইভ GPS অবস্থান থেকে তাপমাত্রা দেখুন' : 'Detect live GPS location temperature'}
-                        className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold border backdrop-blur-md transition-all cursor-pointer active:scale-95 ${
-                          isGpsActive
-                            ? 'bg-emerald-500/35 border-emerald-300 text-white'
-                            : 'bg-white/15 border-white/30 text-white/90 hover:bg-white/25'
-                        }`}
+                  <div className="min-w-0 flex-1">
+                    <div className="inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-full bg-white/20 backdrop-blur-md border border-white/30 text-xs text-white font-semibold shadow-xs max-w-full">
+                      <MapPin className="w-3.5 h-3.5 text-[#D8E9A8] flex-shrink-0" />
+                      <select
+                        id="nasa-weather-district-select"
+                        value={currentDistrict}
+                        onChange={(e) => handleManualDistrictSelect(e.target.value)}
+                        className="bg-transparent text-white font-bold text-xs border-none outline-none cursor-pointer focus:ring-0 pr-1 py-0 truncate"
                       >
-                        {gpsStatus === 'locating' ? (
-                          <Loader2 className="w-3 h-3 animate-spin" />
-                        ) : (
-                          <LocateFixed className="w-3 h-3 text-[#D8E9A8]" />
-                        )}
-                        <span>{isBn ? 'লাইভ GPS' : 'Live GPS'}</span>
-                      </button>
+                        {BANGLADESH_DISTRICTS.map((d) => (
+                          <option key={d} value={d} className="bg-slate-900 text-white">
+                            {isBn ? getDistrictNameBn(d) : `${d}, Bangladesh`}
+                          </option>
+                        ))}
+                      </select>
                     </div>
                     {isGpsWeather && gpsLocation && (
-                      <p className="text-[11px] text-emerald-200 font-semibold mt-1.5 flex items-center gap-1">
-                        <LocateFixed className="w-3 h-3 flex-shrink-0" />
-                        <span>{isBn ? gpsLocation.placeNameBn : gpsLocation.placeNameEn}</span>
+                      <p className="text-[11px] text-emerald-200 font-semibold mt-1.5 flex items-center gap-1 truncate">
+                        <MapPin className="w-3 h-3 flex-shrink-0" />
+                        <span className="truncate">{isBn ? gpsLocation.placeNameBn : gpsLocation.placeNameEn}</span>
                       </p>
                     )}
                     <h3 className="text-4xl sm:text-5xl font-black mt-2 tracking-tight drop-shadow-md text-white flex items-center space-x-2">
@@ -881,8 +839,8 @@ export const NasaEarthView: React.FC<NasaEarthViewProps> = ({
                       )}
                     </h3>
                     <p className="text-xs sm:text-sm text-green-100 font-semibold mt-0.5 drop-shadow-xs flex items-center space-x-1.5">
-                      <span className={`w-2 h-2 rounded-full ${isWeatherLive ? 'bg-emerald-400 animate-pulse' : 'bg-amber-300'}`} />
-                      <span>{liveDate.dayOfWeek}, {isBn ? weather.conditionBn : weather.conditionEn}</span>
+                      <span className={`w-2 h-2 rounded-full flex-shrink-0 ${isWeatherLive ? 'bg-emerald-400 animate-pulse' : 'bg-amber-300'}`} />
+                      <span className="truncate">{liveDate.dayOfWeek}, {isBn ? weather.conditionBn : weather.conditionEn}</span>
                     </p>
                   </div>
 
@@ -936,7 +894,7 @@ export const NasaEarthView: React.FC<NasaEarthViewProps> = ({
                       {weatherBadgeLabel}
                     </span>
                   </div>
-                  <div className="grid grid-cols-7 gap-1 sm:gap-1.5 text-center">
+                  <div className="flex gap-1.5 overflow-x-auto pb-1 sm:grid sm:grid-cols-7 sm:overflow-visible sm:pb-0 text-center">
                     {forecastDays.map((item, i) => (
                       <div
                         key={i}
@@ -944,7 +902,7 @@ export const NasaEarthView: React.FC<NasaEarthViewProps> = ({
                           item.isToday
                             ? 'bg-white/30 border-white/60 shadow-md ring-1.5 ring-amber-300/70'
                             : 'bg-white/15 hover:bg-white/25 border-white/25 shadow-xs'
-                        } backdrop-blur-md rounded-xl p-1.5 sm:p-2 flex flex-col items-center transition-all duration-150 border hover:-translate-y-0.5`}
+                        } min-w-[66px] sm:min-w-0 flex-shrink-0 backdrop-blur-md rounded-xl p-1.5 sm:p-2 flex flex-col items-center transition-all duration-150 border hover:-translate-y-0.5`}
                       >
                         <span className={`text-[9px] sm:text-[10px] font-extrabold ${item.isToday ? 'text-amber-200' : 'text-green-100'}`}>
                           {item.day}
@@ -1067,8 +1025,8 @@ export const NasaEarthView: React.FC<NasaEarthViewProps> = ({
             <div className="space-y-4">
               {/* BARC AEZ Soil Fertility Profile */}
               <div className="bg-white rounded-2xl p-4 sm:p-5 border border-gray-200 shadow-sm space-y-4">
-                <div className="flex items-center space-x-3">
-                  <div className="w-16 h-16 rounded-xl overflow-hidden bg-gray-100 flex-shrink-0 border border-gray-200">
+                <div className="flex items-start space-x-3">
+                  <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-xl overflow-hidden bg-gray-100 flex-shrink-0 border border-gray-200">
                     <img
                       src="/images/soil_sample.jpg"
                       alt="Soil Profile"
@@ -1076,11 +1034,11 @@ export const NasaEarthView: React.FC<NasaEarthViewProps> = ({
                     />
                   </div>
                   <div className="flex-1 min-w-0">
-                    <div className="flex items-center justify-between gap-2">
-                      <h4 className="font-bold text-sm text-gray-900 truncate">
+                    <div className="flex items-start justify-between gap-2">
+                      <h4 className="font-bold text-sm text-gray-900 leading-snug">
                         {isBn ? `${getDistrictNameBn(currentDistrict)} মাটির স্বাস্থ্য প্রোফাইল` : `${currentDistrict} Soil Health Profile`}
                       </h4>
-                      <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-blue-100 text-blue-800 flex-shrink-0">
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-blue-100 text-blue-800 flex-shrink-0 mt-0.5">
                         {isBn ? `BARC ${barcSoil.aezCode}` : `BARC ${barcSoil.aezCode}`}
                       </span>
                     </div>

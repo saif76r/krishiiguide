@@ -397,19 +397,19 @@ export const RiskPredictorCard: React.FC<RiskPredictorCardProps> = ({
 
           {/* 1. Risk Assessment Badge/Card */}
           <div className={`p-4 rounded-xl border bg-gradient-to-br ${riskInfo.cardBg} transition-all`}>
-            <div className="flex items-start justify-between">
-              <div className="flex items-center space-x-3">
+            <div className="flex items-start justify-between gap-2 flex-wrap">
+              <div className="flex items-center space-x-2.5 min-w-0">
                 {riskInfo.icon}
-                <div>
+                <div className="min-w-0">
                   <div className="text-xs text-gray-600 font-semibold">
                     {isBn ? 'কৃষি ঝুঁকি মূল্যায়ন' : 'Agricultural Risk Level'}
                   </div>
-                  <div className="text-lg font-black text-gray-900">
+                  <div className="text-base sm:text-lg font-black text-gray-900 leading-tight">
                     {isBn ? riskInfo.labelBn : riskInfo.labelEn}
                   </div>
                 </div>
               </div>
-              <span className={`text-xs font-bold px-2.5 py-1 rounded-full border ${riskInfo.badgeColor}`}>
+              <span className={`text-xs font-bold px-2.5 py-1 rounded-full border flex-shrink-0 ${riskInfo.badgeColor}`}>
                 {prediction.risk}
               </span>
             </div>
@@ -435,13 +435,13 @@ export const RiskPredictorCard: React.FC<RiskPredictorCardProps> = ({
             </div>
 
             <div className="flex-1 w-full text-left">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
                 <div className="flex items-center space-x-1.5 text-xs text-[#1E5128] font-bold uppercase tracking-wider">
-                  <TrendingUp className="w-3.5 h-3.5" />
+                  <TrendingUp className="w-3.5 h-3.5 flex-shrink-0" />
                   <span>{isBn ? 'প্রস্তাবিত সেরা ফসল' : 'Recommended Best Crop'}</span>
                 </div>
                 {prediction.risk_confidence !== undefined && (
-                  <span className="text-[10px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200 px-2 py-0.5 rounded-full">
+                  <span className="text-[10px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200 px-2 py-0.5 rounded-full flex-shrink-0">
                     NASA ML {(prediction.risk_confidence * 100).toFixed(1)}%
                   </span>
                 )}

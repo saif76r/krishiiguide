@@ -16,12 +16,10 @@ import {
   RefreshCw,
   Sparkles,
   MapPin,
-  ChevronDown,
-  LocateFixed,
   Loader2
 } from 'lucide-react';
 import { Language, NotificationItem, FarmerUser } from './types';
-import { INITIAL_NOTIFICATIONS, BANGLADESH_DISTRICTS, getDistrictNameBn } from './data/bangladeshAgriData';
+import { INITIAL_NOTIFICATIONS, getDistrictNameBn } from './data/bangladeshAgriData';
 import { getLiveDateDisplay } from './data/weatherData';
 import { useLiveWeather, useLiveGpsLocation } from './utils/weatherClient';
 import { 
@@ -75,10 +73,7 @@ export function App() {
 
   const {
     gpsMode,
-    gpsStatus,
     gpsLocation,
-    isGpsActive,
-    requestLiveGps,
     setManualDistrictMode,
   } = useLiveGpsLocation();
 
@@ -360,7 +355,7 @@ export function App() {
 
   // IF LOGGED IN -> RENDER KRISHIGUIDE MOBILE APP
   return (
-    <div className="min-h-screen bg-[#F5F7F8] text-[#111827] flex flex-col font-sans selection:bg-[#4E9F3D] selection:text-white">
+    <div className="min-h-screen w-full overflow-x-hidden bg-[#F5F7F8] text-[#111827] flex flex-col font-sans selection:bg-[#4E9F3D] selection:text-white">
       {/* Top Navbar */}
       <Navbar
         language={language}
@@ -375,55 +370,20 @@ export function App() {
       />
 
       {/* Main Screen Container */}
-      <main className="flex-1 max-w-2xl w-full mx-auto px-3 sm:px-4 pt-3 sm:pt-4 pb-32 sm:pb-36">
+      <main className="flex-1 max-w-2xl w-full mx-auto px-3 sm:px-4 pt-3 sm:pt-4 pb-32 sm:pb-36 overflow-x-hidden">
         
-        {/* VIEW: HOME (Matching Screenshot 4) */}
+        {/* VIEW: HOME */}
         {currentTab === 'home' && (
           <div className="space-y-4 sm:space-y-5">
-            {/* Clean Greeting Header + Interactive District Selector + Profile Avatar */}
-            <header className="flex items-start justify-between gap-3 pt-1">
+            {/* Clean Greeting Header + Profile Avatar */}
+            <header className="flex items-center justify-between gap-3 pt-1">
               <div className="min-w-0 flex-1">
-                <h1 className="text-2xl sm:text-[26px] font-black text-gray-900 tracking-tight truncate leading-tight">
+                <h1 className="text-xl sm:text-[26px] font-black text-gray-900 tracking-tight truncate leading-tight">
                   {isBn ? `স্বাগতম ${currentUser.name},` : `Welcome ${currentUser.name},`}
                 </h1>
-                <div className="flex items-center flex-wrap gap-2 mt-1">
-                  <span className="text-xs sm:text-sm text-gray-500 font-medium">
-                    {isBn ? 'আপনার জন্য আজকের পরামর্শ' : "Today's advice for you"}
-                  </span>
-                  <div className="relative inline-flex items-center">
-                    <MapPin className="w-3.5 h-3.5 text-[#0B5334] absolute left-2.5 pointer-events-none" />
-                    <select
-                      aria-label={isBn ? 'জেলা নির্বাচন করুন' : 'Select District'}
-                      value={effectiveDistrict}
-                      onChange={(e) => handleDistrictChange(e.target.value)}
-                      className="appearance-none bg-white border border-gray-200 hover:border-emerald-400 rounded-full pl-7 pr-7 py-1 text-xs font-bold text-gray-700 outline-none cursor-pointer shadow-2xs transition-colors"
-                    >
-                      {BANGLADESH_DISTRICTS.map((dist) => (
-                        <option key={dist} value={dist}>
-                          {isBn ? getDistrictNameBn(dist) : dist}
-                        </option>
-                      ))}
-                    </select>
-                    <ChevronDown className="w-3.5 h-3.5 text-gray-500 absolute right-2 pointer-events-none" />
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => requestLiveGps(true)}
-                    title={isBn ? 'লাইভ GPS অবস্থান অনুযায়ী আবহাওয়া দেখুন' : 'Use live GPS location weather'}
-                    className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-bold border transition-all cursor-pointer active:scale-95 ${
-                      isGpsActive
-                        ? 'bg-emerald-50 border-emerald-400 text-[#0B5334] shadow-2xs'
-                        : 'bg-white border-gray-200 hover:border-emerald-400 text-gray-600'
-                    }`}
-                  >
-                    {gpsStatus === 'locating' ? (
-                      <Loader2 className="w-3 h-3 animate-spin text-[#0B5334]" />
-                    ) : (
-                      <LocateFixed className={`w-3 h-3 ${isGpsActive ? 'text-[#0B5334]' : 'text-gray-500'}`} />
-                    )}
-                    <span>{isBn ? 'GPS' : 'GPS'}</span>
-                  </button>
-                </div>
+                <p className="text-xs sm:text-sm text-gray-500 font-medium mt-0.5 truncate">
+                  {isBn ? 'আপনার জন্য আজকের পরামর্শ' : "Today's advice for you"}
+                </p>
               </div>
 
               <button
@@ -451,10 +411,10 @@ export function App() {
               id="hero-todays-weather-widget"
               onClick={() => setCurrentTab('nasa')}
               title={isBn ? 'সম্পূর্ণ ৭ দিনের আবহাওয়া ও স্যাটেলাইট তথ্য দেখতে ক্লিক করুন' : 'View Satellite Climate & 7-day weather forecast'}
-              className="w-full text-left rounded-[22px] bg-gradient-to-br from-[#0C5A38] via-[#0B5334] to-[#084128] hover:brightness-105 active:scale-[0.995] text-white p-4 sm:p-5 shadow-[0_12px_28px_-10px_rgba(11,83,52,0.45)] transition-all cursor-pointer flex items-center justify-between gap-3"
+              className="w-full text-left rounded-[22px] bg-gradient-to-br from-[#0C5A38] via-[#0B5334] to-[#084128] hover:brightness-105 active:scale-[0.995] text-white p-3.5 sm:p-5 shadow-[0_12px_28px_-10px_rgba(11,83,52,0.45)] transition-all cursor-pointer flex items-center justify-between gap-2.5 sm:gap-3"
             >
-              <div className="flex items-center gap-3.5 min-w-0">
-                <div className="w-12 h-12 sm:w-14 sm:h-14 flex-shrink-0 flex items-center justify-center">
+              <div className="flex items-center gap-2.5 sm:gap-3.5 min-w-0 flex-1">
+                <div className="w-11 h-11 sm:w-14 sm:h-14 flex-shrink-0 flex items-center justify-center">
                   <img
                     src={currentWeather.iconSrc}
                     alt={currentWeather.conditionEn}
@@ -466,37 +426,27 @@ export function App() {
                   />
                 </div>
 
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2">
-                    <span className="text-3xl sm:text-[34px] font-black tracking-tight leading-none tabular-nums">
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-1.5 sm:gap-2">
+                    <span className="text-[28px] sm:text-[34px] font-black tracking-tight leading-none tabular-nums">
                       {isWeatherLoading && !isWeatherLive
                         ? '--°C'
                         : isBn
                         ? `${toBnDigits(currentWeather.temp)}°C`
                         : `${currentWeather.temp}°C`}
                     </span>
-                    <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full border border-white/40 bg-white/10 text-white inline-flex items-center gap-1">
+                    <span className="text-[10px] sm:text-[11px] font-bold px-2 sm:px-2.5 py-0.5 rounded-full border border-white/40 bg-white/10 text-white inline-flex items-center gap-1 flex-shrink-0">
                       {isWeatherLoading && !isWeatherLive && (
                         <Loader2 className="w-2.5 h-2.5 animate-spin" />
                       )}
-                      {isGpsWeather && gpsLocation
-                        ? isBn
-                          ? 'লাইভ • GPS'
-                          : 'Live • GPS'
-                        : isBn
-                        ? 'লাইভ'
-                        : 'Live'}
+                      {isBn ? 'লাইভ' : 'Live'}
                     </span>
                   </div>
                   <p className="text-xs sm:text-sm font-bold text-white/95 mt-1 truncate">
                     {isBn ? currentWeather.conditionBn : currentWeather.conditionEn}
                   </p>
                   <p className="text-[11px] sm:text-xs text-emerald-100/80 flex items-center gap-1 mt-0.5 truncate">
-                    {isGpsWeather && gpsLocation ? (
-                      <LocateFixed className="w-3 h-3 flex-shrink-0 text-emerald-300" />
-                    ) : (
-                      <MapPin className="w-3 h-3 flex-shrink-0" />
-                    )}
+                    <MapPin className="w-3 h-3 flex-shrink-0" />
                     <span className="truncate">
                       {isGpsWeather && gpsLocation
                         ? isBn
@@ -510,12 +460,12 @@ export function App() {
                 </div>
               </div>
 
-              <div className="flex items-center gap-4 sm:gap-6 flex-shrink-0 pl-2">
+              <div className="flex items-center gap-3 sm:gap-6 flex-shrink-0 pl-1 sm:pl-2">
                 <div className="text-center">
-                  <span className="block text-[11px] text-emerald-100/75 font-medium">
+                  <span className="block text-[10px] sm:text-[11px] text-emerald-100/75 font-medium">
                     {isBn ? 'আর্দ্রতা' : 'Humidity'}
                   </span>
-                  <span className="block text-base sm:text-lg font-black text-white tabular-nums mt-0.5">
+                  <span className="block text-sm sm:text-lg font-black text-white tabular-nums mt-0.5">
                     {isWeatherLoading && !isWeatherLive
                       ? '--%'
                       : isBn
@@ -524,10 +474,10 @@ export function App() {
                   </span>
                 </div>
                 <div className="text-center">
-                  <span className="block text-[11px] text-emerald-100/75 font-medium">
+                  <span className="block text-[10px] sm:text-[11px] text-emerald-100/75 font-medium">
                     {isBn ? 'বৃষ্টিপাত' : 'Rainfall'}
                   </span>
-                  <span className="block text-base sm:text-lg font-black text-amber-300 tabular-nums mt-0.5">
+                  <span className="block text-sm sm:text-lg font-black text-amber-300 tabular-nums mt-0.5 whitespace-nowrap">
                     {isBn
                       ? `${toBnDigits(Math.round(liveWeather?.forecast7d?.[0]?.rainMm ?? 0))} মিমি`
                       : `${Math.round(liveWeather?.forecast7d?.[0]?.rainMm ?? 0)} mm`}

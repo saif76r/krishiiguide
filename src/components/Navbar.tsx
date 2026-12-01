@@ -22,9 +22,9 @@ export const Navbar: React.FC<NavbarProps> = ({
 
   return (
     <header className="sticky top-0 z-40 bg-[#1E5128] text-white shadow-md pt-safe">
-      <div className="max-w-4xl mx-auto px-3 sm:px-4 py-2 sm:py-3 flex items-center justify-between">
+      <div className="max-w-4xl mx-auto px-3 sm:px-4 py-2.5 sm:py-3 flex items-center justify-between gap-2">
         {/* App Logo & Brand */}
-        <div className="flex items-center space-x-2.5 sm:space-x-3">
+        <div className="flex items-center space-x-2.5 sm:space-x-3 min-w-0 flex-1">
           <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-white shadow-md overflow-hidden flex items-center justify-center flex-shrink-0 border-2 border-[#D8E9A8]">
             <img
               src="/logo.png"
@@ -36,16 +36,16 @@ export const Navbar: React.FC<NavbarProps> = ({
               }}
             />
           </div>
-          <div>
+          <div className="min-w-0 flex-1">
             <div className="flex items-center space-x-1.5">
-              <span className="font-extrabold text-base sm:text-lg md:text-xl tracking-tight text-white leading-tight">
+              <span className="font-extrabold text-base sm:text-lg md:text-xl tracking-tight text-white leading-tight truncate">
                 Krishi <span className="text-[#D8E9A8]">Guide</span>
               </span>
-              <span className="bg-[#4E9F3D] text-[9px] sm:text-[10px] font-bold px-1.5 py-0.5 rounded text-white tracking-wide uppercase">
+              <span className="bg-[#4E9F3D] text-[9px] sm:text-[10px] font-bold px-1.5 py-0.5 rounded text-white tracking-wide uppercase flex-shrink-0">
                 {isBn ? 'কৃষি' : 'AI Agri'}
               </span>
             </div>
-            <p className="text-[10px] sm:text-[11px] text-green-100 font-medium leading-tight truncate max-w-[145px] xs:max-w-[200px] sm:max-w-none">
+            <p className="text-[11px] text-green-100 font-medium leading-tight truncate">
               {isBn ? 'স্মার্ট কৃষি ও আবহাওয়া সহায়িকা' : 'Smart Climate & Farm Advisory'}
             </p>
           </div>
