@@ -50,38 +50,45 @@ export const LeafDiseaseScanner: React.FC<LeafDiseaseScannerProps> = ({
   const [showBoundingBox, setShowBoundingBox] = useState<boolean>(true);
   const [imageDims, setImageDims] = useState<{ width: number; height: number } | null>(null);
 
-  // Helper to compress and resize large camera photos for ultra-fast, reliable upload (under 120KB)
+  // Compress and resize photos to 640px JPEG (~40-80KB) for fast, reliable Vercel & YOLO bounding-box detection
+  const compressDataUrl = (dataUrl: string): Promise<string> => {
+    return new Promise((resolve) => {
+      const img = new Image();
+      img.onload = () => {
+        const maxDim = 640; // Native YOLO input size; keeps Vercel payload < 100KB
+        let width = img.width;
+        let height = img.height;
+        if (width > maxDim || height > maxDim) {
+          if (width > height) {
+            height = Math.round((height * maxDim) / width);
+            width = maxDim;
+          } else {
+            width = Math.round((width * maxDim) / height);
+            height = maxDim;
+          }
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        if (ctx) {
+          ctx.drawImage(img, 0, 0, width, height);
+          resolve(canvas.toDataURL('image/jpeg', 0.74));
+        } else {
+          resolve(dataUrl);
+        }
+      };
+      img.onerror = () => resolve(dataUrl);
+      img.src = dataUrl;
+    });
+  };
+
   const compressImage = (file: File): Promise<string> => {
     return new Promise((resolve) => {
       const reader = new FileReader();
-      reader.onload = (e) => {
-        const img = new Image();
-        img.onload = () => {
-          const maxDim = 800; // Optimal for vision AI without exceeding Vercel body limits
-          let width = img.width;
-          let height = img.height;
-          if (width > maxDim || height > maxDim) {
-            if (width > height) {
-              height = Math.round((height * maxDim) / width);
-              width = maxDim;
-            } else {
-              width = Math.round((width * maxDim) / height);
-              height = maxDim;
-            }
-          }
-          const canvas = document.createElement('canvas');
-          canvas.width = width;
-          canvas.height = height;
-          const ctx = canvas.getContext('2d');
-          if (ctx) {
-            ctx.drawImage(img, 0, 0, width, height);
-            resolve(canvas.toDataURL('image/jpeg', 0.72));
-          } else {
-            resolve(e.target?.result as string);
-          }
-        };
-        img.onerror = () => resolve(e.target?.result as string);
-        img.src = e.target?.result as string;
+      reader.onload = async (e) => {
+        const raw = e.target?.result as string;
+        resolve(await compressDataUrl(raw));
       };
       reader.readAsDataURL(file);
     });
@@ -120,10 +127,10 @@ export const LeafDiseaseScanner: React.FC<LeafDiseaseScannerProps> = ({
       const res = await fetch(url);
       const blob = await res.blob();
       const reader = new FileReader();
-      reader.onloadend = () => {
-        const base64 = reader.result as string;
-        setSelectedImage(base64);
-        runDiagnostics(base64, cropName, part, selectedEngine);
+      reader.onloadend = async () => {
+        const compressed = await compressDataUrl(reader.result as string);
+        setSelectedImage(compressed);
+        runDiagnostics(compressed, cropName, part, selectedEngine);
       };
       reader.readAsDataURL(blob);
     } catch (e) {

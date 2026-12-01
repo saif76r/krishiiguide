@@ -1,4 +1,4 @@
-import { GoogleGenAI } from '@google/genai';
+import { GoogleGenAI, ThinkingLevel } from '@google/genai';
 import { queryCropDiseaseModelRouter, DiseaseRouterResult } from '../../src/services/diseaseModelRouter';
 
 export const maxDuration = 30;
@@ -322,7 +322,7 @@ export default async function handler(req: any, res: any) {
     }
   }
 
-  const { imageBase64, mimeType = 'image/jpeg', cropType = 'All', plantPart = 'all' } = body || {};
+  const { imageBase64, mimeType = 'image/jpeg', cropType = 'All', plantPart = 'all', engine = 'dual' } = body || {};
 
   if (!imageBase64) {
     // Return graceful fallback rather than failing
@@ -355,26 +355,24 @@ export default async function handler(req: any, res: any) {
   const cleanBase64 = String(imageBase64).replace(/^data:[^;]+;base64,/, '').trim();
   const imageBuffer = Buffer.from(cleanBase64, 'base64');
 
-  // Query crop-specific Hugging Face Space / Inference API model router
-  let hfResult: DiseaseRouterResult | null = null;
-  try {
-    hfResult = await queryCropDiseaseModelRouter(imageBuffer, cropType, plantPart, detectedMimeType);
-  } catch (err) {
-    console.warn('[Vercel Disease Router Warning]:', err);
-  }
+  const ai = engine !== 'huggingface' ? getGeminiClient() : null;
 
-  const ai = getGeminiClient();
+  // Run HF bounding-box router & Gemini Vision IN PARALLEL so total Vercel serverless time stays < 8.5s
+  const hfPromise: Promise<DiseaseRouterResult | null> =
+    engine === 'gemini'
+      ? Promise.resolve(null)
+      : queryCropDiseaseModelRouter(imageBuffer, cropType, plantPart, detectedMimeType, 7200).catch((err) => {
+          console.warn('[Vercel Disease Router Warning]:', err);
+          return null;
+        });
 
-  if (ai) {
-    const routerTelemetry = hfResult?.label
-      ? `\nSPECIALIZED VISION DETECTOR TELEMETRY:\n- Model: ${hfResult.model} (${hfResult.architecture})\n- Top Prediction: "${hfResult.label}" (${hfResult.confidence}% confidence)\n- Candidates: ${hfResult.topCandidates.map((c) => `${c.label} (${c.score}%)`).join(', ')}\nUse this specialized detector output as strong corroborating evidence if consistent with the visual lesion symptoms.\n`
-      : '';
-
-    const promptText = `You are an expert plant pathologist and agronomist in Bangladesh.
+  const geminiPromise: Promise<{ parsed: any; modelCandidate: string } | null> = ai
+    ? (async () => {
+        const promptText = `You are an expert plant pathologist and agronomist in Bangladesh.
 Meticulously analyze this agricultural photo to diagnose plant health, disease, pest, or deficiency.
 Crop Hint: "${cropType}"
 Plant Part Hint: "${plantPart}"
-${routerTelemetry}
+
 Return a valid JSON object matching this schema:
 {
   "isCropSpecimen": true,
@@ -409,107 +407,121 @@ Return a valid JSON object matching this schema:
 }
 For "boundingBoxes": provide 1 to 4 [ymin, xmin, ymax, xmax] integer boxes normalized 0-1000 tightly enclosing visible diseased spots/lesions (use [] if healthy or not a crop specimen).`;
 
-    const candidateModels = ['gemini-4-hydrogen', 'gemini-3.1-flash-lite'];
-    for (const modelCandidate of candidateModels) {
-      try {
-        const apiPromise = ai.models.generateContent({
-          model: modelCandidate,
-          contents: [
-            {
-              role: 'user',
-              parts: [
-                { text: promptText },
-                {
-                  inlineData: {
-                    data: cleanBase64,
-                    mimeType: detectedMimeType,
-                  },
-                },
-              ],
-            },
-          ],
-          config: {
-            responseMimeType: 'application/json',
-          },
-        });
-
-        const timeoutPromise = new Promise<never>((_, reject) =>
-          setTimeout(() => reject(new Error('Model generation timed out')), 7000)
-        );
-
-        const response: any = await Promise.race([apiPromise, timeoutPromise]);
-
-        if (response?.text) {
-          const rawText = String(response.text).trim();
-          const cleanJson = rawText.replace(/^```json/i, '').replace(/```$/i, '').trim();
-          const parsed = JSON.parse(cleanJson);
-          const geminiConf = parsed.geminiConfidence || 95;
-          const hfConf = hfResult?.confidence || geminiConf;
-          const ensembleConfidence = hfResult?.label
-            ? Math.round((hfConf * 0.4 + geminiConf * 0.6) * 10) / 10
-            : geminiConf;
-
-          const geminiBoxes = Array.isArray(parsed.boundingBoxes)
-            ? parsed.boundingBoxes
-                .filter((b: any) => Array.isArray(b?.box_2d) && b.box_2d.length === 4)
-                .map((b: any) => {
-                  const [ymin, xmin, ymax, xmax] = b.box_2d.map(Number);
-                  return {
-                    label: String(b.label || parsed.diseaseName || 'Lesion').trim(),
-                    score: geminiConf,
-                    box: {
-                      xmin: Math.max(0, Math.min(1, xmin / 1000)),
-                      ymin: Math.max(0, Math.min(1, ymin / 1000)),
-                      xmax: Math.max(0, Math.min(1, xmax / 1000)),
-                      ymax: Math.max(0, Math.min(1, ymax / 1000)),
-                      normalized: true,
+        const candidateModels = ['gemini-4-hydrogen', 'gemini-3.1-flash-lite'];
+        for (const modelCandidate of candidateModels) {
+          try {
+            const apiPromise = ai.models.generateContent({
+              model: modelCandidate,
+              contents: {
+                parts: [
+                  { text: promptText },
+                  {
+                    inlineData: {
+                      data: cleanBase64,
+                      mimeType: detectedMimeType,
                     },
-                  };
-                })
-                .filter((d: any) => d.box.xmax > d.box.xmin && d.box.ymax > d.box.ymin)
-            : [];
-
-          const finalDetections =
-            hfResult?.detections && hfResult.detections.length > 0
-              ? hfResult.detections
-              : geminiBoxes.length > 0
-              ? geminiBoxes
-              : undefined;
-
-          return res.status(200).json({
-            success: true,
-            data: {
-              ...parsed,
-              annotatedImage: hfResult?.annotatedImage,
-              detections: finalDetections,
-              aiEngines: {
-                mode: hfResult?.label ? 'dual' : 'gemini',
-                huggingFace: hfResult?.label
-                  ? {
-                      model: hfResult.model,
-                      modelId: hfResult.modelId,
-                      architecture: hfResult.architecture,
-                      label: hfResult.label,
-                      confidence: hfResult.confidence,
-                      status: hfResult.source === 'live_hf_space' ? 'HF Space Live' : 'HF API Live',
-                      topCandidates: hfResult.topCandidates,
-                      routerChain: hfResult.routerChain,
-                    }
-                  : undefined,
-                gemini: {
-                  model: `Google Gemini (${modelCandidate})`,
-                  confidence: geminiConf,
-                  status: 'Cross-validated Vision',
-                },
-                ensembleConfidence,
+                  },
+                ],
               },
-            },
-          });
+              config: {
+                responseMimeType: 'application/json',
+                ...(modelCandidate === 'gemini-4-hydrogen'
+                  ? { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } }
+                  : {}),
+              },
+            });
+
+            const timeoutPromise = new Promise<never>((_, reject) =>
+              setTimeout(() => reject(new Error('Model generation timed out')), 6500)
+            );
+
+            const response: any = await Promise.race([apiPromise, timeoutPromise]);
+
+            if (response?.text) {
+              const rawText = String(response.text).trim();
+              const jsonMatch = rawText.match(/\{[\s\S]*\}/);
+              const textToParse = jsonMatch ? jsonMatch[0] : rawText;
+              const parsed = JSON.parse(textToParse);
+              if (parsed && typeof parsed === 'object') {
+                return { parsed, modelCandidate };
+              }
+            }
+          } catch (candidateErr: any) {
+            console.warn(`[Vercel Leaf Scanner ${modelCandidate} failed]:`, candidateErr?.message || candidateErr);
+          }
         }
-      } catch (candidateErr: any) {
-        console.warn(`[Vercel Leaf Scanner ${modelCandidate} failed]:`, candidateErr?.message || candidateErr);
-      }
-    }
+        return null;
+      })()
+    : Promise.resolve(null);
+
+  const [hfSettled, geminiSettled] = await Promise.allSettled([hfPromise, geminiPromise]);
+  const hfResult = hfSettled.status === 'fulfilled' ? hfSettled.value : null;
+  const geminiResult = geminiSettled.status === 'fulfilled' ? geminiSettled.value : null;
+
+  if (geminiResult?.parsed) {
+    const { parsed, modelCandidate } = geminiResult;
+    const geminiConf = parsed.geminiConfidence || 95;
+    const hfConf = hfResult?.confidence || geminiConf;
+    const ensembleConfidence = hfResult?.label
+      ? Math.round((hfConf * 0.4 + geminiConf * 0.6) * 10) / 10
+      : geminiConf;
+
+    const geminiBoxes = Array.isArray(parsed.boundingBoxes)
+      ? parsed.boundingBoxes
+          .filter((b: any) => Array.isArray(b?.box_2d) && b.box_2d.length === 4)
+          .map((b: any) => {
+            const [ymin, xmin, ymax, xmax] = b.box_2d.map(Number);
+            return {
+              label: String(b.label || parsed.diseaseName || 'Lesion').trim(),
+              score: geminiConf,
+              box: {
+                xmin: Math.max(0, Math.min(1, xmin / 1000)),
+                ymin: Math.max(0, Math.min(1, ymin / 1000)),
+                xmax: Math.max(0, Math.min(1, xmax / 1000)),
+                ymax: Math.max(0, Math.min(1, ymax / 1000)),
+                normalized: true,
+              },
+            };
+          })
+          .filter((d: any) => d.box.xmax > d.box.xmin && d.box.ymax > d.box.ymin)
+      : [];
+
+    const finalDetections =
+      hfResult?.detections && hfResult.detections.length > 0
+        ? hfResult.detections
+        : geminiBoxes.length > 0
+        ? geminiBoxes
+        : undefined;
+
+    return res.status(200).json({
+      success: true,
+      data: {
+        ...parsed,
+        annotatedImage: hfResult?.annotatedImage,
+        detections: finalDetections,
+        aiEngines: {
+          mode: hfResult?.label ? 'dual' : 'gemini',
+          huggingFace: hfResult?.label
+            ? {
+                model: hfResult.model,
+                modelId: hfResult.modelId,
+                architecture: hfResult.architecture,
+                label: hfResult.label,
+                confidence: hfResult.confidence,
+                status: hfResult.source === 'live_hf_space' ? 'HF Space Live' : 'HF API Live',
+                topCandidates: hfResult.topCandidates,
+                routerChain: hfResult.routerChain,
+              }
+            : undefined,
+          gemini: {
+            model: `Google Gemini (${modelCandidate})`,
+            confidence: geminiConf,
+            status: 'Cross-validated Vision',
+          },
+          ensembleConfidence,
+        },
+      },
+    });
   }
 
   // Fallback integrating live specialized model output if available

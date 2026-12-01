@@ -17,7 +17,7 @@
 import "dotenv/config";
 import express from "express";
 import path from "path";
-import { GoogleGenAI } from "@google/genai";
+import { GoogleGenAI, ThinkingLevel } from "@google/genai";
 import { getLiveModisForDistrict } from "./src/services/modisService";
 import { getLiveImergForDistrict } from "./src/services/imergService";
 import { getLiveWeatherForDistrict } from "./src/services/weatherService";
@@ -1281,28 +1281,26 @@ async function handleCropDiseaseDiagnostics(req: express.Request, res: express.R
     const cropL = (cropType || "All").toLowerCase();
     const partL = (plantPart || "all").toLowerCase();
 
-    // Query crop-specific Hugging Face model / Space router
-    const hfPromise = queryHuggingFacePlantModel(imageBuffer, cropType, plantPart, detectedMimeType);
+    // Query crop-specific Hugging Face model / Space router & Gemini Vision in parallel
+    const hfPromise: Promise<DiseaseRouterResult | null> =
+      engine === "gemini"
+        ? Promise.resolve(null)
+        : queryHuggingFacePlantModel(imageBuffer, cropType, plantPart, detectedMimeType).catch((e) => {
+            console.warn("Hugging Face diagnostic warning:", e);
+            return null;
+          });
 
-    const ai = getGeminiClient();
-
-    let hfResult: DiseaseRouterResult | null = null;
-    try {
-      hfResult = await hfPromise;
-    } catch (e) {
-      console.warn("Hugging Face diagnostic warning:", e);
-    }
+    const ai = engine !== "huggingface" ? getGeminiClient() : null;
 
     if (!ai) {
+      const hfResult = await hfPromise;
       return res.json({
         success: true,
         data: generateDiagnosticResult(cropL, partL, engine, hfResult),
       });
     }
 
-    const routerTelemetry = hfResult?.label
-      ? `\nSPECIALIZED VISION DETECTOR TELEMETRY:\n- Model: ${hfResult.model} (${hfResult.architecture})\n- Top Prediction: "${hfResult.label}" (${hfResult.confidence}% confidence)\n- Candidates: ${hfResult.topCandidates.map((c) => `${c.label} (${c.score}%)`).join(", ")}\nUse this specialized detector output as strong corroborating evidence if consistent with the visual lesion symptoms.\n`
-      : "";
+    const routerTelemetry = "";
 
     const promptText = `You are a world-class plant pathologist, pomologist (fruit science expert), and entomologist advising farmers in Bangladesh and South Asia.
 Meticulously analyze this photo to diagnose plant health, diseases, pests, fungal infections, rot, blights, or deficiencies.
@@ -1406,6 +1404,9 @@ Return only valid JSON.`;
           },
           config: {
             responseMimeType: "application/json",
+            ...(modelCandidate === "gemini-4-hydrogen"
+              ? { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } }
+              : {}),
           },
         });
 
@@ -1415,6 +1416,7 @@ Return only valid JSON.`;
         const parsed = JSON.parse(textToParse);
 
         if (parsed && typeof parsed === "object") {
+          const hfResult = await hfPromise;
           const geminiConfidence = typeof parsed.geminiConfidence === "number" ? parsed.geminiConfidence : 96.5;
           const hfConfidence = hfResult?.confidence || 95.0;
           const ensembleConfidence = Math.round((hfConfidence * 0.4 + geminiConfidence * 0.6) * 10) / 10;
@@ -1501,6 +1503,7 @@ Return only valid JSON.`;
 
     if (!modelSuccess || !enrichedData) {
       console.log("[Gemini Vision]: Using localized neural agri pathology database.");
+      const hfResult = await hfPromise;
       enrichedData = generateDiagnosticResult(cropL, partL, engine, hfResult);
     }
 

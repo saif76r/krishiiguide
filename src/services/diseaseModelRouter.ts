@@ -1278,34 +1278,96 @@ export async function queryCropDiseaseModelRouter(
   imageBuffer: Buffer,
   cropType: string = 'All',
   _plantPart: string = 'all',
-  mimeType: string = 'image/jpeg'
+  mimeType: string = 'image/jpeg',
+  totalBudgetMs: number = 12000
 ): Promise<DiseaseRouterResult> {
   const cropLower = String(cropType || 'all').toLowerCase();
   const chain = getModelChainForCrop(cropLower);
   const routerChain: string[] = [];
+  const deadline = Date.now() + Math.max(3000, totalBudgetMs);
 
-  for (const step of chain) {
+  const runWithDeadline = async (step: { name: string; run: ModelRunner }) => {
+    const remaining = deadline - Date.now();
+    if (remaining < 1200) return null;
     routerChain.push(step.name);
     try {
-      const result = await step.run(imageBuffer, mimeType, cropLower);
-      if (result && result.label) {
-        // For Tomato, if the winning model did not return an annotated bounding-box image, supplement with YOLOv10 bounding boxes
-        if (
-          !result.annotatedImage &&
-          (cropLower.includes('tomato') || cropLower.includes('টমেটো'))
-        ) {
-          const yolov10Img = await fetchTomatoYolov10AnnotatedImage(imageBuffer, mimeType);
-          if (yolov10Img) {
-            result.annotatedImage = yolov10Img;
-          }
-        }
-        return {
-          ...result,
-          routerChain,
-        };
-      }
+      const timeoutPromise = new Promise<null>((resolve) =>
+        setTimeout(() => resolve(null), Math.max(1200, remaining - 250))
+      );
+      return await Promise.race([
+        step.run(imageBuffer, mimeType, cropLower).catch(() => null),
+        timeoutPromise,
+      ]);
     } catch {
-      // Continue to next backup model in chain
+      return null;
+    }
+  };
+
+  // Run the top 2 bounding-box / specialist models in parallel first for low latency & high box coverage
+  const firstBatch = chain.slice(0, 2);
+  if (firstBatch.length > 0 && deadline - Date.now() >= 1800) {
+    const settled = await Promise.all(firstBatch.map((step) => runWithDeadline(step)));
+    const valid = settled.filter(
+      (r): r is Omit<DiseaseRouterResult, 'routerChain'> => Boolean(r && r.label)
+    );
+
+    if (valid.length > 0) {
+      // Prefer crop-specific or bounding-box-bearing results over generic labels
+      const withVisualBox = valid.filter((r) => Boolean(r.annotatedImage) || (r.detections && r.detections.length > 0));
+      const pool = withVisualBox.length > 0 ? withVisualBox : valid;
+      // If a crop-specific specialist (index 1) succeeded with visual boxes/detections, prefer it for accuracy; else take index 0
+      const chosen =
+        pool.length > 1 && firstBatch[1] && pool[1].modelId === firstBatch[1].name.split(' ')[0]
+          ? pool[1]
+          : pool[0];
+
+      // Borrow annotatedImage or detections from sibling winner if chosen lacked visual overlay
+      if (!chosen.annotatedImage) {
+        const siblingWithImg = valid.find((r) => Boolean(r.annotatedImage));
+        if (siblingWithImg?.annotatedImage) chosen.annotatedImage = siblingWithImg.annotatedImage;
+      }
+      if (!chosen.detections || chosen.detections.length === 0) {
+        const siblingWithDet = valid.find((r) => r.detections && r.detections.length > 0);
+        if (siblingWithDet?.detections) chosen.detections = siblingWithDet.detections;
+      }
+
+      if (
+        !chosen.annotatedImage &&
+        (cropLower.includes('tomato') || cropLower.includes('টমেটো')) &&
+        deadline - Date.now() >= 3000
+      ) {
+        const yolov10Img = await fetchTomatoYolov10AnnotatedImage(imageBuffer, mimeType);
+        if (yolov10Img) {
+          chosen.annotatedImage = yolov10Img;
+        }
+      }
+
+      return {
+        ...chosen,
+        routerChain,
+      };
+    }
+  }
+
+  // Sequential backup loop only while sufficient budget remains
+  for (const step of chain.slice(2)) {
+    if (deadline - Date.now() < 1800) break;
+    const result = await runWithDeadline(step);
+    if (result && result.label) {
+      if (
+        !result.annotatedImage &&
+        (cropLower.includes('tomato') || cropLower.includes('টমেটো')) &&
+        deadline - Date.now() >= 3000
+      ) {
+        const yolov10Img = await fetchTomatoYolov10AnnotatedImage(imageBuffer, mimeType);
+        if (yolov10Img) {
+          result.annotatedImage = yolov10Img;
+        }
+      }
+      return {
+        ...result,
+        routerChain,
+      };
     }
   }
 
